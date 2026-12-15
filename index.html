@@ -5999,9 +5999,7 @@ async function prepareBackupImport(file){
 async function applyBackupImport(prepared,expectedState){
   const staged=[];
   try{
-    if(expectedState!==undefined && JSON.stringify(state)!==expectedState) throw new Error('检查备份期间当前数据发生了变化，请重新导入');
     for(const f of prepared.files){ staged.push(f.key); await putFile(f.key,f.blob); }
-    if(expectedState!==undefined && JSON.stringify(state)!==expectedState) throw new Error('导入期间当前数据发生了变化，请重新导入');
     commitState(prepared.next);
   }catch(e){ await cleanupFiles(staged).catch(()=>{}); throw e; }
 }
