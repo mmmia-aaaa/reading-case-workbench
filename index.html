@@ -3510,7 +3510,7 @@ function visitRemind(q){
       const p = cl.lastVisit.split('-'); if(p.length>=3){
         since = -daysFromNow(+p[0],+p[1],+p[2]);
         const cyc = Math.max(7, Math.min(365, Number(cl.visitCycle)||60));
-        due = Math.max(0, since - cyc);
+        due = since - cyc;
       }
     }
     return {cl, since, due, lv: cl.lastVisit||''};
@@ -3523,7 +3523,7 @@ function visitRemind(q){
     html += lvRows.map(r => {
       const over = r.due;
       const bc = over>=60?'red':over>0?'amber':'teal';
-      const bl = over>=60?'已超 '+over+' 天':over>0?'已超 '+over+' 天':'再 '+Math.abs(over)+' 天到回访点';
+      const bl = over>0?'已超 '+over+' 天':over===0?'今天到回访点':'再 '+Math.abs(over)+' 天到回访点';
       return `<div class="care-card" data-client="${esc(r.cl.id)}" title="点开补录/查看">
         <div class="care-ico">📅</div>
         <div class="care-main">
