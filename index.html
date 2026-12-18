@@ -2371,6 +2371,8 @@ function attachmentRefs(s){
   s.cases.forEach(c => ['result','feedback','review','spread'].forEach(kind => {
     ((c.images && c.images[kind]) || []).forEach(meta => refs.push({key:imageFileKey(c,kind,meta), meta, label:'案例《'+c.title+'》/'+kind+'/'+meta.name, case:c, kind}));
   }));
+  (s.reviews||[]).forEach(rv => (rv.images||[]).forEach(meta => { if(meta.storageKey) refs.push({key:meta.storageKey, meta, label:'复盘/'+meta.name}); }));
+  (s.snippets||[]).forEach(n => (n.images||[]).forEach(meta => { if(meta.storageKey) refs.push({key:meta.storageKey, meta, label:'随手记/'+meta.name}); }));
   return refs;
 }
 async function cleanupFiles(keys){
@@ -2630,6 +2632,8 @@ function render(){
     // 重新选回原来的值（setupFilter 会清空）
     if(prevF) $('#filter').value = prevF;
     syncNoteBookOptions();
+    renderNoteDraftImages();
+    loadNoteThumbs();
   }
 }
 
@@ -2750,7 +2754,7 @@ function trashAttachmentKeys(t){
   const keys = [];
   if(t.kind === 'books'){ if(t.data && t.data.file) keys.push(bookFileKey(t.data)); }
   else if(t.kind === 'cases'){ keys.push(...attachmentRefs({books: [], cases: [t.data]}).map(r => r.key)); }
-  else if(t.kind === 'reviews'){ (t.data && t.data.images || []).forEach(m => { if(m.storageKey) keys.push(m.storageKey); }); }
+  else if(t.kind === 'reviews' || t.kind === 'snippets'){ (t.data && t.data.images || []).forEach(m => { if(m.storageKey) keys.push(m.storageKey); }); }
   return keys;
 }
 async function purgeFromTrash(idx){
@@ -3960,6 +3964,42 @@ function noteSubcatsByCat(cat){
 function noteBooksFor(cat, subcat){
   return (state.books||[]).filter(b => b.cat === cat && (!subcat || b.subcat === subcat) && b.title);
 }
+let noteDraftImages = [];
+const noteDraftFiles = new Map();
+function renderNoteDraftImages(){
+  const area = document.getElementById('noteImagesArea');
+  if(!area) return;
+  area.innerHTML = noteDraftImages.map((m,i)=>`
+    <div style="position:relative;display:inline-block;margin:4px 6px 4px 0">
+      <img data-notep="${i}" style="width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--card)">
+      <button type="button" data-noteimg-del="${i}" title="移除" style="position:absolute;top:2px;right:2px;background:rgba(0,0,0,.65);color:#fff;border:none;border-radius:50%;width:20px;height:20px;line-height:18px;cursor:pointer;font-size:13px">×</button>
+    </div>`).join('');
+  noteDraftImages.forEach((m,i)=>{
+    const img = area.querySelector(`[data-notep="${i}"]`);
+    const f = noteDraftFiles.get(m.storageKey);
+    if(img && f) img.src = URL.createObjectURL(f);
+  });
+}
+function addNoteDraftImages(files){
+  for(const f of files){
+    if(!f.type.startsWith('image/')){ toast(f.name + ' 不是图片，跳过'); continue; }
+    if(f.size > 8 * 1024 * 1024) toast(f.name + ' 体积较大，加载可能慢一些');
+    const idx = noteDraftImages.length ? Math.max(...noteDraftImages.map(x=>x.idx||0)) + 1 : 1;
+    const storageKey = 'noteimg-' + uid() + '-' + uid();
+    noteDraftFiles.set(storageKey, f);
+    noteDraftImages.push({idx, name:f.name, size:f.size, type:f.type||'image/jpeg', storageKey});
+  }
+  renderNoteDraftImages();
+}
+function loadNoteThumbs(){
+  document.querySelectorAll('[data-noteimg]').forEach(el => {
+    const [nid, i] = el.dataset.noteimg.split('-');
+    const n = (state.snippets||[]).find(x => String(x.id) === nid);
+    const m = n && n.images && n.images[+i];
+    if(!m || !m.storageKey) return;
+    getFile(m.storageKey).then(b => { if(b && el.isConnected) el.src = URL.createObjectURL(b); }).catch(()=>{});
+  });
+}
 function renderSnippets(q, f, active){
   // 顶部：写一条（不强制选牌 / 不强制关联书）
   const cats = BOOK_CATS;
@@ -3973,6 +4013,11 @@ function renderSnippets(q, f, active){
       <button class="btn primary small" id="btnAddNote">＋ 收下</button>
     </div>
     <textarea id="noteText" rows="3" placeholder="今天有什么想法？客户的一句话触动了你？看到一个画面想记下来？随时记——不选牌也行"></textarea>
+    <div>
+      <input type="file" id="noteImgInput" accept="image/*" multiple hidden>
+      <button type="button" class="btn small" id="btnAddNoteImg">＋ 添加图片</button>
+      <div id="noteImagesArea" style="margin-top:4px"></div>
+    </div>
     <div class="hint">分类参考书架的"大类+小类"——比如「心理学 · 精神分析」「玄学·塔罗占星 · 韦特基础」。小类没合适选项时直接手填，会自动加进图书馆。</div>
   </div>`;
 
@@ -4049,10 +4094,14 @@ function noteItem(n){
   const text = esc(rawText).replace(/\n/g,'<br>');
   const long = rawText.length > 60;
   const toggle = long ? `<button class="ni-toggle" data-togglenote="${esc(n.id)}">展开 ▾</button>` : '';
+  const thumbs = (n.images||[]).length
+    ? `<div class="rv-thumbs">${n.images.map((m,i)=>`<img data-noteimg="${esc(n.id)}-${i}" class="rv-thumb" loading="lazy" alt="${esc(m.name||'随手记图')}" title="${esc(m.name||'随手记图')}">`).join('')}</div>`
+    : '';
   return `<div class="note-item" data-note="${esc(n.id)}">
     ${bookHtml}
     <span class="note-text${long?' collapsed':''}">${text}</span>
     ${toggle}
+    ${thumbs}
     <div class="ni-tags">
       <span class="ni-date">${esc(n.date||'')}</span>
       ${tagsHtml}
@@ -5146,18 +5195,38 @@ document.addEventListener('change', e => {
 });
 // 随手记：新增（删除统一在脚本顶部 document.click 委托；#noteAdd 块在 #grid 外，所以要单独委托）
 document.addEventListener('click', e => {
+  if(e.target.closest('#btnAddNoteImg')){ const inp = $('#noteImgInput'); if(inp) inp.click(); return; }
+  const ndel = e.target.closest('[data-noteimg-del]');
+  if(ndel){
+    const m = noteDraftImages[+ndel.dataset.noteimgDel];
+    if(m){ noteDraftFiles.delete(m.storageKey); noteDraftImages.splice(+ndel.dataset.noteimgDel,1); renderNoteDraftImages(); }
+    return;
+  }
   if(e.target.closest('#btnAddNote')){
     const text = $('#noteText').value.trim();
-    if(!text){ toast('先写点什么'); return; }
+    if(!text && !noteDraftImages.length){ toast('先写点什么'); return; }
     if(!state.snippets) state.snippets = [];
     const tags = $('#noteTags').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
     const cat = $('#noteCat').value || 'other';
     const subcat = $('#noteSubcat').value.trim();
     const bookSlotRaw = $('#noteBook').value;
     const bookSlot = bookSlotRaw ? +bookSlotRaw : null;
-    state.snippets.unshift({id: uid(), text, tags, date: today(), cat, subcat, bookSlot});
-    persist(); render(); toast('已收下，共 ' + state.snippets.length + ' 条');
+    const images = noteDraftImages.slice();
+    (async () => {
+      try{
+        for(const m of images){ const f = noteDraftFiles.get(m.storageKey); if(f) await putFile(m.storageKey, f); }
+      }catch(err){ toast('图片保存失败：' + err.message); return; }
+      state.snippets.unshift({id: uid(), text, tags, date: today(), cat, subcat, bookSlot, images});
+      noteDraftImages = []; noteDraftFiles.clear();
+      persist(); render(); toast('已收下，共 ' + state.snippets.length + ' 条');
+    })();
     return;
+  }
+});
+document.addEventListener('change', e => {
+  if(e.target && e.target.id === 'noteImgInput'){
+    addNoteDraftImages(Array.from(e.target.files || []));
+    e.target.value = '';
   }
 });
 
@@ -8484,6 +8553,9 @@ textarea.ta-grow{
           '<textarea class="te-text ne-text" spellcheck="false"></textarea>' +
           '<div class="te-row ne-row1"></div>' +
           '<div class="te-row ne-row2"></div>' +
+          '<div class="ne-images"><input type="file" class="ne-img-input" accept="image/*" multiple hidden>' +
+            '<button type="button" class="btn small ne-add-img">＋ 添加图片</button>' +
+            '<div class="ne-images-area" style="margin-top:4px"></div></div>' +
           '<div class="te-hint">改分类 / 小类 / 关联书 会移动这条随手记的位置 · Ctrl + Enter 保存 · Esc 取消</div>' +
         '</div>' +
         '<div class="te-foot">' +
@@ -8527,6 +8599,54 @@ textarea.ta-grow{
     tagsInput.value = (item.tags || []).join('，');
     mask.querySelector('.ne-row2').appendChild(tagsInput);
 
+    var editImages = Array.isArray(item.images) ? JSON.parse(JSON.stringify(item.images)) : [];
+    var newFiles = new Map();
+    var removedKeys = new Set();
+    var imgArea = mask.querySelector('.ne-images-area');
+    var imgInput = mask.querySelector('.ne-img-input');
+    function renderEditImages() {
+      imgArea.innerHTML = editImages.map(function (m, i) {
+        return '<div style="position:relative;display:inline-block;margin:4px 6px 4px 0">' +
+          '<img data-nep="' + i + '" style="width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--card)">' +
+          '<button type="button" data-neimg-del="' + i + '" title="移除" style="position:absolute;top:2px;right:2px;background:rgba(0,0,0,.65);color:#fff;border:none;border-radius:50%;width:20px;height:20px;line-height:18px;cursor:pointer;font-size:13px">×</button></div>';
+      }).join('') || '<span style="color:var(--muted);font-size:12px">暂无图片</span>';
+      var getFileFn = glob('getFile');
+      editImages.forEach(function (m, i) {
+        var img = imgArea.querySelector('[data-nep="' + i + '"]');
+        if (!img) return;
+        var f = newFiles.get(m.storageKey);
+        if (f) img.src = URL.createObjectURL(f);
+        else if (m.storageKey && typeof getFileFn === 'function') {
+          getFileFn(m.storageKey).then(function (b) { if (b && img.isConnected) img.src = URL.createObjectURL(b); }).catch(function () {});
+        }
+      });
+    }
+    mask.querySelector('.ne-add-img').addEventListener('click', function () { imgInput.click(); });
+    imgInput.addEventListener('change', function () {
+      var uidFn = glob('uid');
+      Array.from(imgInput.files || []).forEach(function (f) {
+        if (!f.type.startsWith('image/')) { toastIf(f.name + ' 不是图片，跳过'); return; }
+        var idx = editImages.length ? Math.max.apply(null, editImages.map(function (x) { return x.idx || 0; })) + 1 : 1;
+        var storageKey = 'noteimg-' + uidFn() + '-' + uidFn();
+        newFiles.set(storageKey, f);
+        editImages.push({ idx: idx, name: f.name, size: f.size, type: f.type || 'image/jpeg', storageKey: storageKey });
+      });
+      imgInput.value = '';
+      renderEditImages();
+    });
+    imgArea.addEventListener('click', function (e) {
+      var del = e.target.closest('[data-neimg-del]');
+      if (!del) return;
+      var i = +del.getAttribute('data-neimg-del');
+      var m = editImages[i];
+      if (!m) return;
+      if (!newFiles.has(m.storageKey)) removedKeys.add(m.storageKey);
+      newFiles.delete(m.storageKey);
+      editImages.splice(i, 1);
+      renderEditImages();
+    });
+    renderEditImages();
+
     function fillBooks() {
       var cat = catSel.value, sub = (subInput.value || '').trim();
       var list = (typeof booksFn === 'function') ? (booksFn(cat, '') || []) : [];
@@ -8564,9 +8684,9 @@ textarea.ta-grow{
     ta.addEventListener('input', grow);
     setTimeout(function () { ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} }, 30);
 
-    function save() {
+    async function save() {
       var text = ta.value.replace(/\s+$/, '');
-      if (!text.trim()) { toastIf('内容不能为空'); ta.focus(); return; }
+      if (!text.trim() && !editImages.length) { toastIf('内容不能为空'); ta.focus(); return; }
       var s2 = st();
       if (!s2 || !Array.isArray(s2.snippets)) return;
       var next = JSON.parse(JSON.stringify(s2));
@@ -8580,6 +8700,15 @@ textarea.ta-grow{
       var bv = bookSel.value;
       if (bv === '') delete it.bookSlot; else it.bookSlot = +bv;
       it.tags = tagsInput.value.split(/[,，、\s]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 12);
+      var putFileFn = glob('putFile'), delFileFn = glob('delFile');
+      try {
+        for (var j = 0; j < editImages.length; j++) {
+          var nf = newFiles.get(editImages[j].storageKey);
+          if (nf && typeof putFileFn === 'function') await putFileFn(editImages[j].storageKey, nf);
+        }
+        for (var key of removedKeys) { try { if (typeof delFileFn === 'function') await delFileFn(key); } catch (e2) {} }
+      } catch (e3) { toastIf('图片保存失败：' + e3.message); return; }
+      it.images = editImages;
       it.edited = new Date().toISOString();
       var commit = glob('commitState'), render = glob('render');
       try {
