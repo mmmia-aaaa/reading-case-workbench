@@ -1436,7 +1436,7 @@ body.te-open .mobile-burger{display:none !important}
       <div class="list-head">与其他老师讨论 <span class="hint">单独记录，可关联到 TA 的案例</span></div>
       <div id="clTalksList"></div>
       <div class="row2" style="margin-top:8px">
-        <div><label for="ttTeacher">老师</label><input id="ttTeacher" type="text" placeholder="如：三文鱼 / 灵仔"></div>
+        <div><label for="ttTeacher">老师</label><input id="ttTeacher" type="text" list="teacherList" placeholder="选老师或自己填"></div>
         <div><label for="ttDate">日期</label><input id="ttDate" type="date"></div>
       </div>
       <label for="ttCase">关联案例</label><select id="ttCase"><option value="">（不关联案例）</option></select>
@@ -3202,7 +3202,7 @@ function renderTalksPage(q, f, active){
     <div class="tp-form">
       <select id="tpClient"><option value="">（选客户）</option>${clients.map(cl=>`<option value="${esc(cl.id)}" ${tpDraft.clientId===cl.id?'selected':''}>${esc(cl.name||'')}</option>`).join('')}</select>
       <select id="tpCase">${caseOpts}</select>
-      <input id="tpTeacher" placeholder="老师名，如 三文鱼" value="${esc(tpDraft.teacher)}">
+      <input id="tpTeacher" list="teacherList" placeholder="选老师或自己填" value="${esc(tpDraft.teacher)}">
       <input id="tpDate" type="date" value="${esc(tpDraft.date)}">
       <textarea id="tpContent" rows="4" placeholder="讨论内容…">${esc(tpDraft.content)}</textarea>
     </div>
@@ -8929,5 +8929,5 @@ textarea.ta-grow{
 })();
 
 </script>
-</body>
+<datalist id="teacherList"><option value="三文鱼"></option><option value="灵仔"></option><option value="鸽子老师"></option><option value="Wuff/Bella"></option><option value="鬼鬼/岑嶽"></option><option value="散人"></option><option value="魏一塔"></option><option value="残雪"></option><option value="橘子"></option><option value="龙女"></option><option value="大雪深雾"></option><option value="玄童"></option><option value="昼夜"></option></datalist></body>
 </html>
