@@ -1352,6 +1352,10 @@ body.te-open .mobile-burger{display:none !important}
           <button data-add="cInsightInput" title="添加" data-page-node-id="vVHcdY4KZTK1LpWDcFnMS5">＋</button>
         </div>
       </div>
+      <div id="cTalksBlock" hidden style="margin-top:10px">
+        <div class="list-head">与其他老师讨论 <span class="hint">在客户资料里添加，这里只看关联到本案例的</span></div>
+        <div id="cTalksList"></div>
+      </div>
       <label>回访设置 <span class="hint">回访时间 + 须知，保存后进入「客情维护 · 回访提醒」</span></label>
       <label for="cVisitAt">回访时间</label>
       <div style="display:flex;align-items:center;gap:8px">
@@ -1411,6 +1415,25 @@ body.te-open .mobile-burger{display:none !important}
       <div><label for="clVisitCycle">回访周期(天)</label><input id="clVisitCycle" type="number" min="7" max="365" step="7" value="60" placeholder="默认60"></div>
     </div>
     <label for="clNote">备注信息</label><textarea id="clNote" rows="4" placeholder="咨询原因、备注…（选填）"></textarea>
+    <div id="clTalksBlock" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+      <style>
+        .tt-item{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px;background:var(--card);font-size:13px}
+        .tt-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+        .tt-head b{flex:none}.tt-case{color:var(--muted);cursor:pointer;text-decoration:underline}
+        .tt-body{white-space:pre-wrap;margin-top:4px}
+        .tt-acts{margin-left:auto;display:flex;gap:6px}
+      </style>
+      <div class="list-head">与其他老师讨论 <span class="hint">单独记录，可关联到 TA 的案例</span></div>
+      <div id="clTalksList"></div>
+      <div class="row2" style="margin-top:8px">
+        <div><label for="ttTeacher">老师</label><input id="ttTeacher" type="text" placeholder="如：三文鱼 / 灵仔"></div>
+        <div><label for="ttDate">日期</label><input id="ttDate" type="date"></div>
+      </div>
+      <label for="ttCase">关联案例</label><select id="ttCase"><option value="">（不关联案例）</option></select>
+      <label for="ttContent">讨论内容</label><textarea id="ttContent" rows="3" placeholder="和这位老师讨论了什么…"></textarea>
+      <button type="button" class="btn small primary" id="ttAdd" style="margin-top:6px">＋ 添加讨论</button>
+      <button type="button" class="btn small" id="ttCancelEdit" hidden style="margin-top:6px">取消编辑</button>
+    </div>
     <div id="clCasesBlock" hidden style="margin-top:10px">
       <style>
         .cl-cases{max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin-top:6px;background:var(--card)}
@@ -3027,6 +3050,7 @@ function clientTags(cl){
   if(z) tags.push(`<span class="tag" style="background:#3a2431;color:#e0a6c3">${z}</span>`);
   if(cl.occupation) tags.push(`<span class="tag" style="background:#33382b;color:#cfd59a">${esc(cl.occupation)}</span>`);
   const cnt = state.cases.filter(c => (c.client||'').trim() === (cl.name||'').trim()).length;
+  const tc=(cl.teacherTalks||[]).length; if(tc) tags.push(`<span class="tag" style="background:#2a2a1e;color:#d9c98f">老师讨论 ${tc}</span>`);
   if(cnt) tags.push(`<span class="tag" style="background:#1e2a2a;color:#8fc7c7">案例 ${cnt}</span>`);
   return tags;
 }
@@ -3078,6 +3102,7 @@ function openClientEditor(id){
       <span class="tag" style="background:${DOMAIN_COLOR[c.domain]||DOMAIN_COLOR['其他']}1c;color:${DOMAIN_COLOR[c.domain]||DOMAIN_COLOR['其他']}">${esc(c.domain||'其他')}</span>
       <span class="d">${esc(c.date||'')}</span>
     </div>`).join('') : '<div class="muted" style="padding:8px">还没有关联的案例</div>';
+  resetTalkForm(); renderTeacherTalks();
   $('#clientModal').hidden = false;
   $('#clName').focus();
 }
@@ -3087,6 +3112,41 @@ function refreshClientCalc(){
   const a = clientAge(b), z = clientZodiac(b);
   $('#clAge').value = a ? a + ' 岁' : '';
   $('#clZodiac').value = z;
+}
+let editingTalkId = null;
+function clientCases(cl){ return cl ? state.cases.filter(c => (c.client||'').trim() === (cl.name||'').trim()) : []; }
+function talkItemHtml(t, showCase){
+  const c = t.caseId ? state.cases.find(x => String(x.id) === String(t.caseId)) : null;
+  return `<div class="tt-item"><div class="tt-head"><b>${esc(t.teacher||'老师')}</b><span class="muted">${esc(t.date||'')}</span>${showCase && c ? `<span class="tt-case" data-goto-case="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>` : ''}<span class="tt-acts"><button type="button" class="btn small" data-tt-edit="${esc(t.id)}">编辑</button><button type="button" class="btn small" data-tt-del="${esc(t.id)}">删除</button></span></div><div class="tt-body">${esc(t.content||'')}</div></div>`;
+}
+function renderTeacherTalks(){
+  const cl = editingClient ? (state.clients||[]).find(x => x.id === editingClient) : null;
+  $('#clTalksBlock').hidden = !cl;
+  if(!cl) return;
+  const talks = (cl.teacherTalks||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  $('#clTalksList').innerHTML = talks.length ? talks.map(t=>talkItemHtml(t,true)).join('') : '<div class="muted" style="padding:6px 0">还没有老师讨论记录</div>';
+  const cur = $('#ttCase').value;
+  $('#ttCase').innerHTML = '<option value="">（不关联案例）</option>' + clientCases(cl).slice().sort((a,b)=>(b.no||0)-(a.no||0)).map(c=>`<option value="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</option>`).join('');
+  $('#ttCase').value = cur;
+  if(!$('#ttDate').value) $('#ttDate').value = today();
+}
+function resetTalkForm(){ editingTalkId=null; $('#ttTeacher').value=''; $('#ttContent').value=''; $('#ttCase').value=''; $('#ttDate').value=today(); $('#ttAdd').textContent='＋ 添加讨论'; $('#ttCancelEdit').hidden=true; }
+function mutateTalks(fn){
+  if(!editingClient) return;
+  const next = JSON.parse(JSON.stringify(state));
+  const cl = next.clients.find(x=>x.id===editingClient); if(!cl) return;
+  if(!Array.isArray(cl.teacherTalks)) cl.teacherTalks=[];
+  fn(cl);
+  try{ if(storageLoadError) throw new Error('请先恢复本地存档'); commitState(next); renderTeacherTalks(); render(); }
+  catch(e){ toast('保存失败：'+e.message); }
+}
+function renderCaseTalks(c){
+  const block=$('#cTalksBlock'); if(!block) return;
+  if(!c){ block.hidden=true; return; }
+  const items=[];
+  (state.clients||[]).forEach(cl=>(cl.teacherTalks||[]).forEach(t=>{ if(String(t.caseId)===String(c.id)) items.push(t); }));
+  block.hidden = !items.length;
+  $('#cTalksList').innerHTML = items.sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(t=>`<div class="tt-item" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px;background:var(--card);font-size:13px"><b>${esc(t.teacher||'老师')}</b> <span class="muted">${esc(t.date||'')}</span><div style="white-space:pre-wrap;margin-top:4px">${esc(t.content||'')}</div></div>`).join('');
 }
 function saveClient(){
   const name = $('#clName').value.trim();
@@ -4438,7 +4498,7 @@ function openCase(id){
   $('#cFeedback').value = c?.feedback || '';
   $('#cVisitAt').value = c?.visitAt || '';
   $('#cVisitNote').value = c?.visitNote || '';
-  renderVisitInfo(c);
+  renderVisitInfo(c); renderCaseTalks(c);
   renderList('cInsightList', editBuf.insights);
   spreadState = {
     tpl: c?.spreadTpl || 'fifteen',
@@ -5301,6 +5361,21 @@ $('#clCancel').addEventListener('click', closeClientEditor);
 $('#clientModal').addEventListener('click', e => { if(e.target.id === 'clientModal') closeClientEditor(); });
 $('#clBirth').addEventListener('change', refreshClientCalc);
 $('#clSave').addEventListener('click', saveClient);
+$('#ttAdd').addEventListener('click', () => {
+  const teacher=$('#ttTeacher').value.trim(), content=$('#ttContent').value.trim();
+  if(!teacher||!content){ toast('老师和讨论内容都要填'); return; }
+  const rec={id:editingTalkId||('tt'+uid()), teacher, date:$('#ttDate').value||today(), caseId:$('#ttCase').value||'', content};
+  mutateTalks(cl=>{ const i=cl.teacherTalks.findIndex(t=>t.id===rec.id); if(i<0) cl.teacherTalks.push(rec); else cl.teacherTalks[i]=rec; });
+  resetTalkForm(); toast('讨论已保存');
+});
+$('#ttCancelEdit').addEventListener('click', resetTalkForm);
+$('#clTalksList').addEventListener('click', e => {
+  const ed=e.target.closest('[data-tt-edit]'), del=e.target.closest('[data-tt-del]'), go=e.target.closest('[data-goto-case]');
+  const cl=(state.clients||[]).find(x=>x.id===editingClient);
+  if(ed && cl){ const t=(cl.teacherTalks||[]).find(x=>x.id===ed.dataset.ttEdit); if(t){ editingTalkId=t.id; $('#ttTeacher').value=t.teacher||''; $('#ttDate').value=t.date||''; renderTeacherTalks(); $('#ttCase').value=t.caseId||''; $('#ttContent').value=t.content||''; $('#ttAdd').textContent='保存修改'; $('#ttCancelEdit').hidden=false; } }
+  else if(del){ if(confirm('删除这条老师讨论？')) mutateTalks(cl=>{ cl.teacherTalks=cl.teacherTalks.filter(t=>t.id!==del.dataset.ttDel); }); }
+  else if(go){ closeClientEditor(); openCase(go.dataset.gotoCase); }
+});
 $('#clCasesList').addEventListener('click', e => {
   const el = e.target.closest('[data-goto-case]');
   if(!el) return;
