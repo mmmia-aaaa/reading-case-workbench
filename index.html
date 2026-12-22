@@ -721,6 +721,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:44px;lette
 
 /* 2026-09-28：这些模块是整页区块，不能挤进书架卡片网格。 */
 .grid.stacked{display:flex;flex-direction:column;align-items:stretch;gap:16px}
+.tt-item{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--card);font-size:13px}
+.tt-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tt-case{color:var(--muted);cursor:pointer;text-decoration:underline}
+.tt-body{white-space:pre-wrap;margin-top:6px;line-height:1.6}
+.tt-acts{margin-left:auto;display:flex;gap:6px}
+.tp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.tp-form textarea{grid-column:1/-1}
 .grid.stacked > *{min-width:0}
 .kanban{grid-template-columns:repeat(2,minmax(0,1fr))}
 .kan-col,.kan-card{min-width:0}
@@ -1101,6 +1108,9 @@ body.te-open .mobile-burger{display:none !important}
       </button>
       <button class="nav-item" data-tab="review">
         <span class="nav-icon">📔</span>复盘
+      </button>
+      <button class="nav-item" data-tab="talks">
+        <span class="nav-icon">🗣</span>老师讨论
       </button>
       <button class="nav-item" data-tab="writing">
         <span class="nav-icon">🖋</span>写作
@@ -2592,7 +2602,7 @@ function render(){
   }
   $('#writingPanel').hidden = true;
   $('#grid').hidden = false;
-  $('#grid').classList.toggle('stacked', ['public','notes'].includes(currentTab));
+  $('#grid').classList.toggle('stacked', ['public','notes','talks'].includes(currentTab));
   const q = $('#search').value.trim();
   const f = $('#filter').value;
   const ft = $('#filterType').value;
@@ -2600,7 +2610,7 @@ function render(){
   const fc = $('#filterClient').value;
   const ftopic = $('#filterTopic').value;
   const isCases = currentTab === 'cases';
-  const filterOn = f !== '全部书目' && f !== '全部领域' && f !== '全部分类' && f !== '全部状态';
+  const filterOn = f !== '全部书目' && f !== '全部领域' && f !== '全部分类' && f !== '全部状态' && f !== '全部讨论';
   const anyFilter = filterOn || (isCases && (ft !== '全部类型' || fv !== '全部判定' || fc !== '全部客户' || ftopic !== '全部选题'));
   const active = q !== '' || anyFilter;
   $('#statLine').textContent =
@@ -2642,6 +2652,8 @@ function render(){
     html = renderCare(q, f, active);
   }else if(currentTab === 'review'){
     html = renderReviews(q, f, active);
+  }else if(currentTab === 'talks'){
+    html = renderTalksPage(q, f, active);
   }else{
     html = renderTips(q, f, active);
   }
@@ -3171,6 +3183,82 @@ function saveClient(){
     commitState(next); closeClientEditor(); render(); toast('客户已保存');
   }catch(e){ toast('保存失败：' + e.message); }
 }
+
+
+/* ---------- 老师讨论区（汇总所有客户 teacherTalks） ---------- */
+let tpDraft = {clientId:'', teacher:'', date:'', caseId:'', content:''};
+let tpEditing = null; // {clientId, id}
+function allTalks(){
+  const out=[];
+  (state.clients||[]).forEach(cl=>(cl.teacherTalks||[]).forEach(t=>out.push({cl,t})));
+  return out.sort((a,b)=>(b.t.date||'').localeCompare(a.t.date||''));
+}
+function renderTalksPage(q, f, active){
+  if(!tpDraft.date) tpDraft.date = today();
+  const clients = state.clients||[];
+  const selCl = clients.find(x=>x.id===tpDraft.clientId) || null;
+  const caseOpts = '<option value="">（不关联案例）</option>' + (selCl ? clientCases(selCl).slice().sort((a,b)=>(b.no||0)-(a.no||0)).map(c=>`<option value="${esc(c.id)}" ${String(tpDraft.caseId)===String(c.id)?'selected':''}>案例${pad2(c.no||0)} ${esc(c.title||'')}</option>`).join('') : '');
+  let html = `<div class="tt-item"><div class="list-head">${tpEditing?'编辑讨论':'新增讨论'} <span class="hint">选客户和关联案例，存进该客户的老师讨论</span></div>
+    <div class="tp-form">
+      <select id="tpClient"><option value="">（选客户）</option>${clients.map(cl=>`<option value="${esc(cl.id)}" ${tpDraft.clientId===cl.id?'selected':''}>${esc(cl.name||'')}</option>`).join('')}</select>
+      <select id="tpCase">${caseOpts}</select>
+      <input id="tpTeacher" placeholder="老师名，如 三文鱼" value="${esc(tpDraft.teacher)}">
+      <input id="tpDate" type="date" value="${esc(tpDraft.date)}">
+      <textarea id="tpContent" rows="4" placeholder="讨论内容…">${esc(tpDraft.content)}</textarea>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn" id="tpAdd">${tpEditing?'保存修改':'＋ 添加讨论'}</button>${tpEditing?'<button type="button" class="btn" id="tpCancel">取消编辑</button>':''}</div></div>`;
+  let list = allTalks();
+  if(f && f.startsWith('teacher:')) list = list.filter(({t})=>t.teacher===f.slice(8));
+  if(f && f.startsWith('client:')) list = list.filter(({cl})=>cl.id===f.slice(7));
+  if(q) list = list.filter(({cl,t})=>[t.teacher,t.date,t.content,cl.name].join(' ').includes(q));
+  if(!list.length) html += '<div class="empty-tip">还没有老师讨论记录<br>用上面的表单添加第一条，或去客户资料里加</div>';
+  html += list.map(({cl,t})=>{
+    const c = t.caseId ? state.cases.find(x=>String(x.id)===String(t.caseId)) : null;
+    return `<div class="tt-item"><div class="tt-head"><b>${esc(t.teacher||'老师')}</b><span class="muted">${esc(t.date||'')}</span><span class="tag" style="background:#2a2a1e;color:#d9c98f">客户 ${esc(cl.name||'')}</span>${c?`<span class="tt-case" data-tp-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:''}<span class="tt-acts"><button type="button" class="btn small" data-tp-edit="${esc(cl.id)}|${esc(t.id)}">编辑</button><button type="button" class="btn small" data-tp-del="${esc(cl.id)}|${esc(t.id)}">删除</button></span></div><div class="tt-body">${esc(t.content||'')}</div></div>`;
+  }).join('');
+  return html;
+}
+function tpSave(){
+  const clientId=$('#tpClient').value, teacher=$('#tpTeacher').value.trim(), content=$('#tpContent').value.trim();
+  if(!clientId){ toast('先选客户'); return; }
+  if(!teacher||!content){ toast('老师和讨论内容都要填'); return; }
+  const rec={id:(tpEditing&&tpEditing.id)||('tt'+uid()), teacher, date:$('#tpDate').value||today(), caseId:$('#tpCase').value||'', content};
+  const next=JSON.parse(JSON.stringify(state));
+  if(tpEditing){ const old=next.clients.find(x=>x.id===tpEditing.clientId); if(old) old.teacherTalks=(old.teacherTalks||[]).filter(t=>t.id!==tpEditing.id); }
+  const cl=next.clients.find(x=>x.id===clientId); if(!cl){ toast('客户不存在'); return; }
+  if(!Array.isArray(cl.teacherTalks)) cl.teacherTalks=[];
+  cl.teacherTalks.push(rec);
+  try{ if(storageLoadError) throw new Error('请先恢复本地存档'); commitState(next); }
+  catch(e){ toast('保存失败：'+e.message); return; }
+  tpEditing=null; tpDraft={clientId:'',teacher:'',date:today(),caseId:'',content:''};
+  setupFilter(); render(); toast('讨论已保存');
+}
+document.addEventListener('input', e=>{
+  if(currentTab!=='talks') return;
+  const id=e.target.id;
+  if(id==='tpTeacher') tpDraft.teacher=e.target.value;
+  else if(id==='tpContent') tpDraft.content=e.target.value;
+  else if(id==='tpDate') tpDraft.date=e.target.value;
+});
+document.addEventListener('change', e=>{
+  if(currentTab!=='talks') return;
+  if(e.target.id==='tpClient'){ tpDraft.clientId=e.target.value; tpDraft.caseId=''; render(); }
+  else if(e.target.id==='tpCase'){ tpDraft.caseId=e.target.value; }
+});
+document.addEventListener('click', e=>{
+  if(currentTab!=='talks') return;
+  if(e.target.id==='tpAdd'){ tpSave(); return; }
+  if(e.target.id==='tpCancel'){ tpEditing=null; tpDraft={clientId:'',teacher:'',date:today(),caseId:'',content:''}; render(); return; }
+  const ed=e.target.closest('[data-tp-edit]'), del=e.target.closest('[data-tp-del]'), go=e.target.closest('[data-tp-goto]');
+  if(ed){ const [cid,tid]=ed.dataset.tpEdit.split('|'); const cl=(state.clients||[]).find(x=>x.id===cid); const t=cl&&(cl.teacherTalks||[]).find(x=>x.id===tid);
+    if(t){ tpEditing={clientId:cid,id:tid}; tpDraft={clientId:cid,teacher:t.teacher||'',date:t.date||today(),caseId:t.caseId||'',content:t.content||''}; render(); window.scrollTo({top:0,behavior:'smooth'}); } }
+  else if(del){ const [cid,tid]=del.dataset.tpDel.split('|'); if(!confirm('删除这条老师讨论？')) return;
+    const next=JSON.parse(JSON.stringify(state)); const cl=next.clients.find(x=>x.id===cid); if(cl) cl.teacherTalks=(cl.teacherTalks||[]).filter(t=>t.id!==tid);
+    try{ if(storageLoadError) throw new Error('请先恢复本地存档'); commitState(next); }catch(err){ toast('删除失败：'+err.message); return; }
+    if(tpEditing&&tpEditing.id===tid){ tpEditing=null; tpDraft={clientId:'',teacher:'',date:today(),caseId:'',content:''}; }
+    setupFilter(); render(); toast('已删除'); }
+  else if(go){ currentTab='cases'; document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.tab==='cases')); setupFilter(); render(); openCase(go.dataset.tpGoto); }
+});
 
 /* ---------- 复盘区 ---------- */
 const REVIEW_CATS = ['直播复盘', 'AI整理的复盘过程'];
@@ -6462,6 +6550,11 @@ function setupFilter(){
     f.innerHTML = '<option>全部客户</option><option>男</option><option>女</option><option>其他</option><option>未知</option>';
   }else if(currentTab === 'care'){
     f.innerHTML = '<option>全部客户</option>';
+  }else if(currentTab === 'talks'){
+    const teachers=[...new Set((state.clients||[]).flatMap(cl=>(cl.teacherTalks||[]).map(t=>t.teacher).filter(Boolean)))];
+    f.innerHTML = '<option>全部讨论</option>'
+      + (teachers.length?'<optgroup label="按老师">'+teachers.map(t=>`<option value="teacher:${esc(t)}">${esc(t)}</option>`).join('')+'</optgroup>':'')
+      + ((state.clients||[]).length?'<optgroup label="按客户">'+state.clients.map(cl=>`<option value="client:${esc(cl.id)}">${esc(cl.name||'')}</option>`).join('')+'</optgroup>':'');
   }else{
     f.innerHTML = '<option>全部分类</option>' + allTipCats().map(c => `<option>${esc(c)}</option>`).join('');
   }
