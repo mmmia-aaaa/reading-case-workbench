@@ -1754,10 +1754,22 @@ let _cloudSaveTimer = null;
 function scheduleCloudSave(){
   if(!SB.enabled) return;
   clearTimeout(_cloudSaveTimer);
-  _cloudSaveTimer = setTimeout(() => {
-    cloudSaveState(state)
-      .then(() => { if(typeof toast === 'function' && SB.enabled) toast('已同步到云端'); })
-      .catch(e => { if(typeof toast === 'function') toast('云端同步失败：' + e.message); });
+  _cloudSaveTimer = setTimeout(async () => {
+    try{
+      /* 保存前先与云端合并：本机旧缓存不能整包覆盖云端新数据（如讨论区 teacherTalks） */
+      const cloud = await cloudLoadState();
+      if(cloud){
+        const merged = mergeState(normalizeState(cloud.data), state);
+        if(JSON.stringify(merged) !== JSON.stringify(state)){
+          state = merged;
+          try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); }catch(_e){}
+          if(typeof setupFilter === 'function') setupFilter();
+          if(typeof render === 'function') render();
+        }
+      }
+      await cloudSaveState(state);
+      if(typeof toast === 'function' && SB.enabled) toast('已同步到云端');
+    }catch(e){ if(typeof toast === 'function') toast('云端同步失败：' + e.message); }
   }, 250);
 }
 /* 自动轮询：每隔 15 秒从云端拉最新，跨设备实时同步（手机写的资料，电脑自动出现，无需刷新） */
@@ -1912,7 +1924,32 @@ function mergeState(a, b){
       const kk = keyOf(x); const tk = k + ':' + kk;
       if(del.has(tk) || trashSet.has(tk)) continue;
       if(!(kk in map)){ map[kk] = x; continue; }
-      /* 案例同 id 合并：图片取并集（按文件名+大小去重），避免一端旧缓存把另一端新传的图片记录覆盖掉 */
+      /* 客户同 id 合并：本地字段优先，但云端非空字段补本地空字段（生日等）；
+         teacherTalks 取并集（同 id 以云端为准，墓碑剔除），本地旧客户不能盖掉云端讨论 */
+      if(k === 'clients'){
+        const loc = map[kk], cloud = x, merged = { ...loc };
+        for(const f of Object.keys(cloud)){
+          const v = cloud[f];
+          if(f === 'teacherTalks') continue;
+          if((merged[f] === '' || merged[f] == null || (Array.isArray(merged[f]) && !merged[f].length)) && v !== '' && v != null) merged[f] = v;
+        }
+        const tm = {};
+        for(const t of (loc.teacherTalks || [])){ if(t && t.id != null && !del.has('teacherTalks:id:' + t.id)) tm[t.id] = t; }
+        for(const t of (cloud.teacherTalks || [])){ if(t && t.id != null && !del.has('teacherTalks:id:' + t.id)) tm[t.id] = t; }
+        merged.teacherTalks = Object.keys(tm).map(id => tm[id]);
+        map[kk] = merged;
+        continue;
+      }
+      /* 案例同 id 合并：云端非空字段补本地空字段（原文区等新字段），图片取并集 */
+      if(k === 'cases'){
+        const loc = map[kk], cloud = x, merged = { ...loc };
+        for(const f of Object.keys(cloud)){
+          const v = cloud[f];
+          if(f === 'images') continue;
+          if((merged[f] === '' || merged[f] == null || (Array.isArray(merged[f]) && !merged[f].length)) && v !== '' && v != null) merged[f] = v;
+        }
+        map[kk] = merged;
+      }
       if(k === 'cases' && x.images && map[kk].images){
         const mergedImages = {};
         for(const kind of Object.keys({ ...x.images, ...map[kk].images })){
@@ -1928,6 +1965,7 @@ function mergeState(a, b){
     }
     out[k] = Object.keys(map).map(ik => map[ik]);
   }
+  (out.clients || []).forEach(cl => { if(Array.isArray(cl.teacherTalks)) cl.teacherTalks = cl.teacherTalks.filter(t => !(t && t.id != null && del.has('teacherTalks:id:' + t.id))); });
   out.caseSeq = Math.max(Number(a.caseSeq)||0, Number(b.caseSeq)||0);
   out.schemaVersion = Math.max(Number(a.schemaVersion)||0, Number(b.schemaVersion)||0, 2);
   out.profile = (b.profile && Object.keys(b.profile).length) ? b.profile : (a.profile || {});
@@ -3176,7 +3214,7 @@ function mutateTalks(fn){
   const next = JSON.parse(JSON.stringify(state));
   const cl = next.clients.find(x=>x.id===editingClient); if(!cl) return;
   if(!Array.isArray(cl.teacherTalks)) cl.teacherTalks=[];
-  fn(cl);
+  fn(cl, next);
   try{ if(storageLoadError) throw new Error('请先恢复本地存档'); commitState(next); renderTeacherTalks(); render(); }
   catch(e){ toast('保存失败：'+e.message); }
 }
@@ -3301,7 +3339,7 @@ document.addEventListener('click', e=>{
   if(ed){ const [cid,tid]=ed.dataset.tpEdit.split('|'); const cl=(state.clients||[]).find(x=>x.id===cid); const t=cl&&(cl.teacherTalks||[]).find(x=>x.id===tid);
     if(t){ tpEditing={clientId:cid,id:tid}; tpDraft={clientId:cid,teacher:t.teacher||'',date:t.date||today(),caseId:t.caseId||'',original:t.original||'',summary:(t.summary!=null?t.summary:(t.content||''))}; render(); window.scrollTo({top:0,behavior:'smooth'}); } }
   else if(del){ const [cid,tid]=del.dataset.tpDel.split('|'); if(!confirm('删除这条讨论？')) return;
-    const next=JSON.parse(JSON.stringify(state)); const cl=next.clients.find(x=>x.id===cid); if(cl) cl.teacherTalks=(cl.teacherTalks||[]).filter(t=>t.id!==tid);
+    const next=JSON.parse(JSON.stringify(state)); const cl=next.clients.find(x=>x.id===cid); if(cl) cl.teacherTalks=(cl.teacherTalks||[]).filter(t=>t.id!==tid); if(!Array.isArray(next._del)) next._del=[]; const dk='teacherTalks:id:'+tid; if(!next._del.includes(dk)) next._del.push(dk);
     try{ if(storageLoadError) throw new Error('请先恢复本地存档'); commitState(next); }catch(err){ toast('删除失败：'+err.message); return; }
     if(tpEditing&&tpEditing.id===tid){ tpEditing=null; tpDraft={clientId:'',teacher:'',date:today(),caseId:'',original:'',summary:''}; }
     setupFilter(); render(); toast('已删除'); }
@@ -5510,7 +5548,7 @@ $('#clTalksList').addEventListener('click', e => {
   const ed=e.target.closest('[data-tt-edit]'), del=e.target.closest('[data-tt-del]'), go=e.target.closest('[data-goto-case]');
   const cl=(state.clients||[]).find(x=>x.id===editingClient);
   if(ed && cl){ const t=(cl.teacherTalks||[]).find(x=>x.id===ed.dataset.ttEdit); if(t){ editingTalkId=t.id; $('#ttTeacher').value=t.teacher||''; $('#ttDate').value=t.date||''; renderTeacherTalks(); $('#ttCase').value=t.caseId||''; $('#ttOriginal').value=t.original||''; $('#ttSummary').value=(t.summary!=null?t.summary:(t.content||'')); $('#ttAdd').textContent='保存修改'; $('#ttCancelEdit').hidden=false; } }
-  else if(del){ if(confirm('删除这条讨论？')) mutateTalks(cl=>{ cl.teacherTalks=cl.teacherTalks.filter(t=>t.id!==del.dataset.ttDel); }); }
+  else if(del){ if(confirm('删除这条讨论？')) mutateTalks((cl,next)=>{ cl.teacherTalks=cl.teacherTalks.filter(t=>t.id!==del.dataset.ttDel); if(!Array.isArray(next._del)) next._del=[]; const dk='teacherTalks:id:'+del.dataset.ttDel; if(!next._del.includes(dk)) next._del.push(dk); }); }
   else if(go){ closeClientEditor(); openCase(go.dataset.gotoCase); }
 });
 $('#clCasesList').addEventListener('click', e => {
