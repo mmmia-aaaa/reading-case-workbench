@@ -3359,6 +3359,7 @@ document.addEventListener('change', e=>{
   else if(e.target.id==='tpCase'){ tpDraft.caseId=e.target.value; }
   else if(e.target.id==='tpTeacher'){ onTeacherSelectChange('tpTeacher'); tpDraft.teacher=getTeacherValue('tpTeacher'); }
 });
+function askConfirm(msg,cb){ const m=document.createElement('div'); m.className='modal-mask'; m.style.zIndex='200'; m.innerHTML='<div class="modal" style="max-width:380px"><p style="margin:6px 0 18px">'+msg+'</p><div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn ghost" data-ac-cancel>取消</button><button class="btn" data-ac-ok style="background:#c0392b;color:#fff">删除</button></div></div>'; document.body.appendChild(m); m.querySelector('[data-ac-cancel]').onclick=()=>m.remove(); m.querySelector('[data-ac-ok]').onclick=()=>{m.remove();cb();}; m.addEventListener('click',e=>{if(e.target===m)m.remove();}); }
 document.addEventListener('click', e=>{
   if(currentTab!=='talks') return;
   if(e.target.id==='tpSync'){ e.target.disabled=true; e.target.textContent='拉取中…'; syncFromCloud().then(()=>{ setupFilter(); render(); toast('已从云端拉取，讨论共 '+allTalks().length+' 条'); }); return; }
@@ -3367,11 +3368,11 @@ document.addEventListener('click', e=>{
   const ed=e.target.closest('[data-tp-edit]'), del=e.target.closest('[data-tp-del]'), go=e.target.closest('[data-tp-goto]');
   if(ed){ const [cid,tid]=ed.dataset.tpEdit.split('|'); const cl=(state.clients||[]).find(x=>x.id===cid); const t=cl&&(cl.teacherTalks||[]).find(x=>x.id===tid);
     if(t){ tpEditing={clientId:cid,id:tid}; tpDraft={clientId:cid,teacher:t.teacher||'',date:t.date||today(),caseId:t.caseId||'',original:t.original||'',summary:(t.summary!=null?t.summary:(t.content||''))}; render(); window.scrollTo({top:0,behavior:'smooth'}); } }
-  else if(del){ const [cid,tid]=del.dataset.tpDel.split('|'); if(!confirm('删除这条讨论？')) return;
+  else if(del){ const [cid,tid]=del.dataset.tpDel.split('|'); askConfirm('删除这条讨论？',()=>{
     const next=JSON.parse(JSON.stringify(state)); const cl=next.clients.find(x=>x.id===cid); if(cl) cl.teacherTalks=(cl.teacherTalks||[]).filter(t=>t.id!==tid); if(!Array.isArray(next._del)) next._del=[]; const dk='teacherTalks:id:'+tid; if(!next._del.includes(dk)) next._del.push(dk);
     try{ if(storageLoadError) throw new Error('请先恢复本地存档'); commitState(next); }catch(err){ toast('删除失败：'+err.message); return; }
     if(tpEditing&&tpEditing.id===tid){ tpEditing=null; tpDraft={clientId:'',teacher:'',date:today(),caseId:'',original:'',summary:''}; }
-    setupFilter(); render(); toast('已删除'); }
+    setupFilter(); render(); toast('已删除'); }); }
   else if(go){ currentTab='cases'; document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.tab==='cases')); setupFilter(); render(); openCase(go.dataset.tpGoto); }
 });
 
@@ -5595,7 +5596,7 @@ $('#clTalksList').addEventListener('click', e => {
   const ed=e.target.closest('[data-tt-edit]'), del=e.target.closest('[data-tt-del]'), go=e.target.closest('[data-goto-case]');
   const cl=(state.clients||[]).find(x=>x.id===editingClient);
   if(ed && cl){ const t=(cl.teacherTalks||[]).find(x=>x.id===ed.dataset.ttEdit); if(t){ editingTalkId=t.id; setTeacherValue('ttTeacher',t.teacher||''); $('#ttDate').value=t.date||''; renderTeacherTalks(); $('#ttCase').value=t.caseId||''; $('#ttOriginal').value=t.original||''; $('#ttSummary').value=(t.summary!=null?t.summary:(t.content||'')); $('#ttAdd').textContent='保存修改'; $('#ttCancelEdit').hidden=false; } }
-  else if(del){ if(confirm('删除这条讨论？')) mutateTalks((cl,next)=>{ cl.teacherTalks=cl.teacherTalks.filter(t=>t.id!==del.dataset.ttDel); if(!Array.isArray(next._del)) next._del=[]; const dk='teacherTalks:id:'+del.dataset.ttDel; if(!next._del.includes(dk)) next._del.push(dk); }); }
+  else if(del){ askConfirm('删除这条讨论？',()=>mutateTalks((cl,next)=>{ cl.teacherTalks=cl.teacherTalks.filter(t=>t.id!==del.dataset.ttDel); if(!Array.isArray(next._del)) next._del=[]; const dk='teacherTalks:id:'+del.dataset.ttDel; if(!next._del.includes(dk)) next._del.push(dk); })); }
   else if(go){ closeClientEditor(); openCase(go.dataset.gotoCase); }
 });
 $('#clCasesList').addEventListener('click', e => {
