@@ -3701,7 +3701,20 @@ const CARE_LUNAR = [
   ['春节','2027',2,6],['元宵','2027',2,20],['端午','2027',6,9],['七夕','2027',8,8],['中秋','2027',9,15],['重阳','2027',10,7],
   ['春节','2028',1,26],['元宵','2028',2,9],['端午','2028',5,28],['七夕','2028',8,26],['中秋','2028',10,3],['重阳','2028',10,26]
 ];
+function purgeExpiredVisits(){
+  const now=new Date(), t0=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+  let changed=false;
+  (state.cases||[]).forEach(c=>{
+    if(!c.visitAt) return;
+    const p=String(c.visitAt).split('-'); if(p.length<3) return;
+    const days=Math.round((Date.UTC(+p[0],+p[1]-1,+p[2])-t0)/86400000);
+    if(days<0){ c.visitAt=''; c.visitNote=''; changed=true; }
+  });
+  if(changed && !storageLoadError){ try{ commitState(state); }catch(_e){} }
+  return changed;
+}
 function careBadges(){
+  purgeExpiredVisits();
   const now=new Date(), t0=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
   let visit=0, birth=0;
   (state.clients||[]).forEach(cl=>{
@@ -3712,6 +3725,7 @@ function careBadges(){
   return {visit,birth,notice:visit+birth};
 }
 function homeVisitBanner(){
+  purgeExpiredVisits();
   const now=new Date(), t0=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
   const rows=(state.cases||[]).filter(c=>c.visitAt).map(c=>{const p=c.visitAt.split('-');if(p.length<3)return null;return{c,days:Math.round((Date.UTC(+p[0],+p[1]-1,+p[2])-t0)/86400000)};}).filter(Boolean).sort((a,b)=>a.days-b.days);
   const over=rows.filter(r=>r.days<0), soon=rows.filter(r=>r.days>=0&&r.days<=7);
@@ -3754,6 +3768,7 @@ function birthdayRemind(q, active){
   return html;
 }
 function visitRemind(q){
+  purgeExpiredVisits();
   const now = new Date(), t0 = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const rows = (state.clients||[]).map(cl => {
     let since = null, due = 0;
@@ -3790,7 +3805,7 @@ function visitRemind(q){
     .filter(Boolean).filter(r => visitScope==='all' || r.days <= 7).sort((a,b)=>a.days-b.days);
   const crAll = (state.cases||[]).filter(c=>c.visitAt).length;
   if(crAll){
-    html += `<div class="care-sec">案例回访计划（${visitScope==='all'?'全部，含远期':'7 天内 / 已过'}）<span style="margin-left:auto;display:flex;gap:6px"><button class="care-btn${visitScope==='near'?' amber':''}" data-visitscope="near">近期</button><button class="care-btn${visitScope==='all'?' amber':''}" data-visitscope="all">全部/未来</button></span></div>`;
+    html += `<div class="care-sec">案例回访计划（${visitScope==='all'?'全部，含远期':'7 天内'}）<span style="margin-left:auto;display:flex;gap:6px"><button class="care-btn${visitScope==='near'?' amber':''}" data-visitscope="near">近期</button><button class="care-btn${visitScope==='all'?' amber':''}" data-visitscope="all">全部/未来</button></span></div>`;
   }
   if(cr.length){
     html += cr.map(r => {
@@ -3849,6 +3864,7 @@ function festivalList(){
   return html;
 }
 function noticeList(q){
+  purgeExpiredVisits();
   const now=new Date(), t0=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
   const notes=[];
   (state.clients||[]).forEach(cl=>{
