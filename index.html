@@ -728,6 +728,11 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:44px;lette
 .tt-acts{margin-left:auto;display:flex;gap:6px}
 .tp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
 .tp-form textarea{grid-column:1/-1}
+.tt-teacher-group{display:flex;flex-direction:column;gap:10px}
+.tt-teacher-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:16px;font-weight:700;padding:6px 2px 0}
+.tt-case-group{display:flex;flex-direction:column;gap:8px;margin-left:14px;padding-left:12px;border-left:2px solid var(--line)}
+.tt-case-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:14px;font-weight:600;padding-top:2px}
+.tt-group-count{font-size:12px;color:var(--muted);font-weight:400}
 .grid.stacked > *{min-width:0}
 .kanban{grid-template-columns:repeat(2,minmax(0,1fr))}
 .kan-col,.kan-card{min-width:0}
@@ -3236,9 +3241,27 @@ function renderTalksPage(q, f, active){
   if(f && f.startsWith('client:')) list = list.filter(({cl})=>cl.id===f.slice(7));
   if(q) list = list.filter(({cl,t})=>[t.teacher,t.date,t.original,t.summary,t.content,cl.name].join(' ').includes(q));
   if(!list.length) html += '<div class="empty-tip">还没有讨论记录<br>用上面的表单添加第一条，或去客户资料里加</div>';
-  html += list.map(({cl,t})=>{
-    const c = t.caseId ? state.cases.find(x=>String(x.id)===String(t.caseId)) : null;
-    return `<div class="tt-item"><div class="tt-head"><b>${esc(t.teacher||'老师')}</b><span class="muted">${esc(t.date||'')}</span><span class="tag" style="background:#2a2a1e;color:#d9c98f">客户 ${esc(cl.name||'')}</span>${c?`<span class="tt-case" data-tp-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:''}<span class="tt-acts"><button type="button" class="btn small" data-tp-edit="${esc(cl.id)}|${esc(t.id)}">编辑</button><button type="button" class="btn small" data-tp-del="${esc(cl.id)}|${esc(t.id)}">删除</button></span></div>${talkSpreadImg(c)}${talkBodyHtml(t)}</div>`;
+  // 分老师 -> 分案例分组显示（组序按组内最新日期，list 已按日期倒序）
+  const teacherGroups = new Map();
+  list.forEach(({cl,t})=>{
+    const teacher = (t.teacher||'').trim() || '未填老师';
+    if(!teacherGroups.has(teacher)) teacherGroups.set(teacher, new Map());
+    const caseGroups = teacherGroups.get(teacher);
+    const caseKey = t.caseId ? String(t.caseId) : '__none__';
+    if(!caseGroups.has(caseKey)) caseGroups.set(caseKey, []);
+    caseGroups.get(caseKey).push({cl,t});
+  });
+  html += [...teacherGroups.entries()].map(([teacher,caseGroups])=>{
+    const teacherCount = [...caseGroups.values()].reduce((n,items)=>n+items.length,0);
+    const casesHtml = [...caseGroups.entries()].map(([caseKey,items])=>{
+      const c = caseKey!=='__none__' ? state.cases.find(x=>String(x.id)===caseKey) : null;
+      const caseHead = c
+        ? `<span class="tt-case" data-tp-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`
+        : '<span>未关联案例</span>';
+      const itemsHtml = items.map(({cl,t})=>`<div class="tt-item"><div class="tt-head"><span class="muted">${esc(t.date||'')}</span><span class="tag" style="background:#2a2a1e;color:#d9c98f">客户 ${esc(cl.name||'')}</span><span class="tt-acts"><button type="button" class="btn small" data-tp-edit="${esc(cl.id)}|${esc(t.id)}">编辑</button><button type="button" class="btn small" data-tp-del="${esc(cl.id)}|${esc(t.id)}">删除</button></span></div>${talkSpreadImg(c)}${talkBodyHtml(t)}</div>`).join('');
+      return `<div class="tt-case-group"><div class="tt-case-head">${caseHead}<span class="tt-group-count">${items.length} 条</span></div>${itemsHtml}</div>`;
+    }).join('');
+    return `<section class="tt-teacher-group"><div class="tt-teacher-head">${esc(teacher)}<span class="tt-group-count">${teacherCount} 条 · ${caseGroups.size} 个案例</span></div>${casesHtml}</section>`;
   }).join('');
   return html;
 }
