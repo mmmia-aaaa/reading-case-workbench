@@ -1090,10 +1090,7 @@ body.te-open .mobile-burger{display:none !important}
 
     <nav class="nav" data-page-node-id="qVCrAsff1tA8IjuGGma72g">
       <div class="nav-label">工作台</div>
-      <button class="nav-item active" data-tab="books" data-page-node-id="9PXyYzxRH3oVevgx6hdOuO">
-        <span class="nav-icon">📚</span>阅读书架
-      </button>
-      <button class="nav-item" data-tab="cases" data-page-node-id="ocGeIvnW7PIGh2DyavymvO">
+      <button class="nav-item active" data-tab="cases" data-page-node-id="ocGeIvnW7PIGh2DyavymvO">
         <span class="nav-icon">🎴</span>案例库
       </button>
       <button class="nav-item" data-tab="tips" data-page-node-id="D9yYZawgfnufyZPMPTrRao">
@@ -2399,7 +2396,7 @@ window._cardFaceFallback = cardFaceFallback;
 /* ---------- 全局状态 ---------- */
 let storageLoadError = '';
 let state = load();
-let currentTab = 'books';
+let currentTab = 'cases';
 let editing = null;
 let editBuf = null;
 let pendingFile = null;
@@ -3384,7 +3381,7 @@ document.addEventListener('click', e=>{
 
 /* ---------- 案例点评区（Wuff思路/昼夜思路分开标注，现有条目标Wuff，新增昼夜栏；新增表单默认收起） ---------- */
 let crDraft={caseId:'',date:'',teacher:'Wuff',original:'',association:'',missed:'',daynight:'',summary:''};
-let crEditing=null;
+let crEditing=null;let crTeacherFilter='';
 function allCaseReviews(){return (state.caseReviews||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));}
 function renderCaseReviewPage(q,f,active){
  if(!crDraft.date)crDraft.date=today();
@@ -3398,13 +3395,13 @@ function renderCaseReviewPage(q,f,active){
  <textarea id="crMissed" rows="4" placeholder="没注意到（Wuff思路）：Wuff老师讲过、这次没用上的点…">${esc(crDraft.missed)}</textarea>
  <textarea id="crDaynight" rows="4" placeholder="昼夜栏：昼夜老师思路单独记在这里，与Wuff思路分开、不混写…">${esc(crDraft.daynight||'')}</textarea><textarea id="crSummary" rows="4" placeholder="总结区：总结整理…">${esc(crDraft.summary)}</textarea>
  </div><div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn" id="crAdd">${crEditing?'保存修改':'＋ 添加点评'}</button>${crEditing?'<button type="button" class="btn" id="crCancel">取消编辑</button>':''}</div></div>`;
- html+='</details>';html+=`<div class="list-head" style="margin-top:14px">点评记录 <span class="hint">共 ${allCaseReviews().length} 条</span><span class="tt-acts"><button type="button" class="btn small" id="crSync">从云端重新拉取</button></span></div>`;
- let list=allCaseReviews();
+ html+='</details>';html+=`<div class="list-head" style="margin-top:14px">点评记录 <span class="hint">共 ${allCaseReviews().length} 条</span><span class="tt-acts"><button type="button" class="btn small${crTeacherFilter===''?' primary':''}" data-cr-teacher-filter="">全部</button><button type="button" class="btn small${crTeacherFilter==='Wuff'?' primary':''}" data-cr-teacher-filter="Wuff">Wuff区</button><button type="button" class="btn small${crTeacherFilter==='昼夜'?' primary':''}" data-cr-teacher-filter="昼夜">昼夜区</button><button type="button" class="btn small" id="crSync">从云端重新拉取</button></span></div>`;
+ let list=allCaseReviews();if(crTeacherFilter)list=list.filter(r=>(r.teacher||'Wuff')===crTeacherFilter);list=list.filter(r=>(r.teacher||'Wuff')!=='昼夜').concat(list.filter(r=>(r.teacher||'Wuff')==='昼夜'));let crLastTeacher='';if(!crTeacherFilter&&list.length&&!list.some(r=>(r.teacher||'Wuff')!=='昼夜'))html+='<div class="list-head" style="margin-top:14px">Wuff区 <span class="hint">0 条</span></div><div class="empty-tip">Wuff区还没有点评</div>';
  if(q)list=list.filter(r=>[r.date,r.teacher||'Wuff',r.original,r.association,r.missed,r.daynight,r.summary].join(' ').includes(q));
- if(!list.length)html+='<div class="empty-tip">还没有案例点评<br>用上面的表单添加第一条</div>';
- html+=list.map(r=>{const c=state.cases.find(x=>String(x.id)===String(r.caseId));
+ if(!list.length)html+='<div class="empty-tip">'+(crTeacherFilter?esc(crTeacherFilter)+'区还没有点评':'还没有案例点评')+'<br>用上面的表单添加第一条</div>';
+ html+=list.map(r=>{const c=state.cases.find(x=>String(x.id)===String(r.caseId));const crT=r.teacher||'Wuff';const crHead=crT!==crLastTeacher?(crLastTeacher=crT,'<div class="list-head" style="margin-top:14px">'+esc(crT)+'区 <span class="hint">'+list.filter(x=>(x.teacher||'Wuff')===crT).length+' 条</span></div>'):'';
   const sec=(t,v)=>v?`<div class="tt-sec"><div class="tt-sec-t">${t}</div><div class="tt-body">${esc(v)}</div></div>`:'';
-  return `<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${r.teacher==='昼夜'?'昼夜思路':'Wuff思路'}</span>${c?`<span class="tt-case" data-cr-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:'<span>未关联案例</span>'}<span class="tt-acts"><button type="button" class="btn small" data-cr-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-cr-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${sec('原文区',r.original)}${sec('联想对应 Wuff 知识点',r.association)}${sec('老师讲过没注意到',r.missed)}${sec('昼夜栏（昼夜思路）',r.daynight)}${sec('总结区',r.summary)}</div>`;}).join('');
+  return crHead+`<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${r.teacher==='昼夜'?'昼夜思路':'Wuff思路'}</span>${c?`<span class="tt-case" data-cr-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:'<span>未关联案例</span>'}<span class="tt-acts"><button type="button" class="btn small" data-cr-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-cr-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${sec('原文区',r.original)}${sec('联想对应 Wuff 知识点',r.association)}${sec('老师讲过没注意到',r.missed)}${sec('昼夜栏（昼夜思路）',r.daynight)}${sec('总结区',r.summary)}</div>`;}).join('');if(!crTeacherFilter&&!list.some(r=>(r.teacher||'Wuff')==='昼夜'))html+='<div class="list-head" style="margin-top:14px">昼夜区 <span class="hint">0 条</span></div><div class="empty-tip">昼夜区还没有点评，用上面的表单选「昼夜」老师添加。</div>';
  return html;
 }
 function crSave(){
@@ -3425,7 +3422,7 @@ document.addEventListener('click',e=>{
  if(e.target.id==='crAdd'){crSave();return;}
  if(e.target.id==='crCancel'){crEditing=null;crDraft={caseId:'',date:today(),teacher:'Wuff',original:'',association:'',missed:'',daynight:'',summary:''};render();return;}
  const ed=e.target.closest('[data-cr-edit]'),del=e.target.closest('[data-cr-del]'),go=e.target.closest('[data-cr-goto]');
- if(ed){const r=allCaseReviews().find(x=>x.id===ed.dataset.crEdit);if(r){crEditing=r.id;crDraft={caseId:r.caseId||'',date:r.date||today(),teacher:r.teacher||'Wuff',original:r.original||'',association:r.association||'',missed:r.missed||'',daynight:r.daynight||'',summary:r.summary||''};render();window.scrollTo({top:0,behavior:'smooth'});}}
+ const crTf=e.target.closest('[data-cr-teacher-filter]');if(crTf){crTeacherFilter=crTf.dataset.crTeacherFilter||'';render();return;}if(ed){const r=allCaseReviews().find(x=>x.id===ed.dataset.crEdit);if(r){crEditing=r.id;crDraft={caseId:r.caseId||'',date:r.date||today(),teacher:r.teacher||'Wuff',original:r.original||'',association:r.association||'',missed:r.missed||'',daynight:r.daynight||'',summary:r.summary||''};render();window.scrollTo({top:0,behavior:'smooth'});}}
  else if(del){askConfirm('删除这条点评？',()=>{const next=JSON.parse(JSON.stringify(state));next.caseReviews=(next.caseReviews||[]).filter(r=>r.id!==del.dataset.crDel);if(!Array.isArray(next._del))next._del=[];const dk='caseReviews:id:'+del.dataset.crDel;if(!next._del.includes(dk))next._del.push(dk);try{commitState(next);}catch(err){toast('删除失败：'+err.message);return;}setupFilter();render();toast('已删除');});}
  else if(go){currentTab='cases';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.tab==='cases'));setupFilter();render();openCase(go.dataset.crGoto);}
 });
