@@ -3389,7 +3389,7 @@ function allCaseReviews(){return (state.caseReviews||[]).slice().sort((a,b)=>(b.
 function renderCaseReviewPage(q,f,active){
  if(!crDraft.date)crDraft.date=today();
  const cases=(state.cases||[]).slice().sort((a,b)=>(b.no||0)-(a.no||0));
- let html=`<details class="tt-item cr-collapse"${crEditing?' open':''}><summary class="list-head" style="cursor:pointer">${crEditing?'编辑点评':'＋ 新增点评'}<span class="hint">点展开/收起</span> <span class="hint">只根据 Wuff 老师一对一教学内容点评总结</span></div>
+ let html=`<details class="tt-item cr-collapse"${crEditing?' open':''}><summary class="list-head" style="cursor:pointer">${crEditing?'编辑点评':'＋ 新增点评'}<span class="hint">点展开/收起</span> <span class="hint">Wuff思路与昼夜思路分开标注、不混写；现有条目均为Wuff思路</span></summary>
  <div class="tp-form">
  <select id="crCase"><option value="">（关联案例）</option>${cases.map(c=>`<option value="${esc(c.id)}" ${String(crDraft.caseId)===String(c.id)?'selected':''}>案例${pad2(c.no||0)} ${esc(c.title||'')}</option>`).join('')}</select>
  <input id="crDate" type="date" value="${esc(crDraft.date)}"><select id="crTeacher"><option value="Wuff"${crDraft.teacher!=='昼夜'?' selected':''}>Wuff思路</option><option value="昼夜"${crDraft.teacher==='昼夜'?' selected':''}>昼夜思路</option></select>
