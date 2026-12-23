@@ -3176,11 +3176,11 @@ function refreshClientCalc(){
 }
 let editingTalkId = null;
 function clientCases(cl){ return cl ? state.cases.filter(c => (c.client||'').trim() === (cl.name||'').trim()) : []; }
-const TEACHER_PRESETS=['三文鱼','灵仔','鸽子老师','Wuff/Bella','鬼鬼/岑嶽','散人','魏一塔','残雪','橘子','龙女','大雪深雾','玄童','昼夜'];
+const TEACHER_PRESETS=['三文鱼','灵仔','鸽子老师','Wuff/Bella'];
 function teacherOptionsHtml(current){
   const cur=(current||'').trim();
   const extra=(cur && !TEACHER_PRESETS.includes(cur))?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:'';
-  return '<option value="">（选老师）</option>'+TEACHER_PRESETS.map(t=>`<option value="${esc(t)}" ${cur===t?'selected':''}>${esc(t)}${t==='Wuff/Bella'?'（Wuff思路）':t==='昼夜'?'（昼夜思路）':''}</option>`).join('')+extra+'<option value="__custom__">＋ 自定义老师…</option>';
+  return '<option value="">（选老师）</option>'+TEACHER_PRESETS.map(t=>`<option value="${esc(t)}" ${cur===t?'selected':''}>${esc(t)}${t==='Wuff/Bella'?'（Wuff思路）':''}</option>`).join('')+extra+'<option value="__custom__">＋ 自定义老师…</option>';
 }
 function teacherSelectHtml(id,current){
   return `<select id="${id}">${teacherOptionsHtml(current)}</select><input id="${id}Custom" type="text" placeholder="填老师名" hidden style="margin-top:6px">`;
