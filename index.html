@@ -3292,7 +3292,7 @@ function renderTalksPage(q, f, active){
   const clients = state.clients||[];
   const selCl = clients.find(x=>x.id===tpDraft.clientId) || null;
   const caseOpts = '<option value="">（不关联案例）</option>' + (selCl ? clientCases(selCl).slice().sort((a,b)=>(b.no||0)-(a.no||0)).map(c=>`<option value="${esc(c.id)}" ${String(tpDraft.caseId)===String(c.id)?'selected':''}>案例${pad2(c.no||0)} ${esc(c.title||'')}</option>`).join('') : '');
-  let html = `<div class="tt-item"><div class="list-head">${tpEditing?'编辑讨论':'新增讨论'} <span class="hint">选客户和关联案例，存进该客户的讨论区；老师思路提示分开标注：Wuff选「Wuff/Bella（Wuff思路）」、昼夜选「昼夜（昼夜思路）」，不混写</span></div>
+  let html = `<div class="tt-item"><div class="list-head">${tpEditing?'编辑讨论':'新增讨论'} <span class="hint">选客户和关联案例，存进该客户的讨论区；老师思路提示分开标注：Wuff选「Wuff/Bella（Wuff思路）」，不混写</span></div>
     <div class="tp-form">
       <select id="tpClient"><option value="">（选客户）</option>${clients.map(cl=>`<option value="${esc(cl.id)}" ${tpDraft.clientId===cl.id?'selected':''}>${esc(cl.name||'')}</option>`).join('')}</select>
       <select id="tpCase">${caseOpts}</select>
