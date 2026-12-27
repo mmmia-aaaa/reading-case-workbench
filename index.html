@@ -1965,6 +1965,24 @@ function mergeState(a, b){
         }
         map[kk] = { ...map[kk], images: mergedImages };
       }
+      /* 年运记录同 id 合并：云端非空字段补本地空字段，照片取并集（已删照片墓碑剔除，不复活） */
+      if(k === 'annualRecords'){
+        const loc = map[kk], cloud = x, merged = { ...loc };
+        for(const f of Object.keys(cloud)){
+          const v = cloud[f];
+          if(f === 'images') continue;
+          if((merged[f] === '' || merged[f] == null || (Array.isArray(merged[f]) && !merged[f].length)) && v !== '' && v != null) merged[f] = v;
+        }
+        const seen = new Set(); const imgs = [];
+        for(const m of [].concat(loc.images || [], cloud.images || [])){
+          if(!m) continue;
+          if(m.storageKey && del.has('annualRecords.img:' + m.storageKey)) continue;
+          const dk = m.storageKey || ((m.name || '') + '|' + (m.size || '') + '|' + (m.idx || ''));
+          if(!seen.has(dk)){ seen.add(dk); imgs.push(m); }
+        }
+        merged.images = imgs;
+        map[kk] = merged;
+      }
     }
     out[k] = Object.keys(map).map(ik => map[ik]);
   }
@@ -2455,6 +2473,7 @@ function attachmentRefs(s){
   }));
   (s.reviews||[]).forEach(rv => (rv.images||[]).forEach(meta => { if(meta.storageKey) refs.push({key:meta.storageKey, meta, label:'复盘/'+meta.name}); }));
   (s.snippets||[]).forEach(n => (n.images||[]).forEach(meta => { if(meta.storageKey) refs.push({key:meta.storageKey, meta, label:'随手记/'+meta.name}); }));
+  (s.annualRecords||[]).forEach(r => (r.images||[]).forEach(meta => { if(meta.storageKey) refs.push({key:meta.storageKey, meta, label:'年运/'+meta.name}); }));
   return refs;
 }
 async function cleanupFiles(keys){
@@ -2714,6 +2733,7 @@ function render(){
   syncTopicFilter(f);
   if(currentTab === 'review') loadReviewThumbs();
   if(currentTab === 'talks' || currentTab === 'casereview') loadTalkThumbs();
+  if(currentTab === 'annual'){ renderAnDraftImages(); loadAnnualThumbs(); }
   if(currentTab === 'notes'){
     // 随手记的过滤下拉内容来自 state.snippets，数据变动时也要刷新
     const prevF = f;
@@ -2844,7 +2864,7 @@ function trashAttachmentKeys(t){
   const keys = [];
   if(t.kind === 'books'){ if(t.data && t.data.file) keys.push(bookFileKey(t.data)); }
   else if(t.kind === 'cases'){ keys.push(...attachmentRefs({books: [], cases: [t.data]}).map(r => r.key)); }
-  else if(t.kind === 'reviews' || t.kind === 'snippets'){ (t.data && t.data.images || []).forEach(m => { if(m.storageKey) keys.push(m.storageKey); }); }
+  else if(t.kind === 'reviews' || t.kind === 'snippets' || t.kind === 'annualRecords'){ (t.data && t.data.images || []).forEach(m => { if(m.storageKey) keys.push(m.storageKey); }); }
   return keys;
 }
 async function purgeFromTrash(idx){
@@ -3440,6 +3460,42 @@ const ANNUAL_CLIENTS=[
 ];
 let anDraft={clientId:'',caseId:'',year:'2027',date:'',core:'',months:'',quarters:'',original:'',summary:''};
 let anEditing=null;
+let anDraftImages=[];
+const anDraftFiles=new Map();
+const anRemovedKeys=new Set();
+let anSaving=false;
+function resetAnDraft(){anEditing=null;anDraft={clientId:'',caseId:'',year:'2027',date:today(),core:'',months:'',quarters:'',original:'',summary:''};anDraftImages=[];anDraftFiles.clear();anRemovedKeys.clear();}
+function renderAnDraftImages(){
+ const area=document.getElementById('anImagesArea');
+ if(!area)return;
+ area.innerHTML=anDraftImages.map((m,i)=>`<div style="position:relative;display:inline-block;margin:4px 6px 4px 0"><img data-anp="${i}" class="rv-thumb" style="width:72px;height:72px" loading="lazy" alt="${esc(m.name||'年运照片')}" title="${esc(m.name||'年运照片')}"><button type="button" data-animg-del="${i}" title="移除" style="position:absolute;top:2px;right:2px;background:rgba(0,0,0,.65);color:#fff;border:none;border-radius:50%;width:20px;height:20px;line-height:18px;cursor:pointer;font-size:13px">×</button></div>`).join('')||'<span style="color:var(--muted);font-size:12px">暂无照片，牌阵图/截图全放这里</span>';
+ anDraftImages.forEach((m,i)=>{
+  const img=area.querySelector(`[data-anp="${i}"]`);
+  if(!img)return;
+  const f=anDraftFiles.get(m.storageKey);
+  if(f)img.src=URL.createObjectURL(f);
+  else if(m.storageKey)getFile(m.storageKey).then(b=>{if(b&&img.isConnected)img.src=URL.createObjectURL(b);}).catch(()=>{});
+ });
+}
+function addAnDraftImages(files){
+ for(const f of files){
+  if(!f.type.startsWith('image/')){toast(f.name+' 不是图片，跳过');continue;}
+  if(f.size>8*1024*1024)toast(f.name+' 体积较大，加载可能慢一些');
+  const idx=anDraftImages.length?Math.max(...anDraftImages.map(x=>x.idx||0))+1:1;
+  const storageKey='animg-'+uid()+'-'+uid();
+  anDraftFiles.set(storageKey,f);
+  anDraftImages.push({idx,name:f.name,size:f.size,type:f.type||'image/jpeg',storageKey});
+ }
+ renderAnDraftImages();
+}
+function loadAnnualThumbs(){
+ document.querySelectorAll('[data-animg]').forEach(el=>{
+  const r=(state.annualRecords||[]).find(x=>String(x.id)===el.dataset.animgId);
+  const m=r&&r.images&&r.images[+el.dataset.animgI];
+  if(!m||!m.storageKey)return;
+  getFile(m.storageKey).then(b=>{if(b&&el.isConnected)el.src=URL.createObjectURL(b);}).catch(()=>{});
+ });
+}
 function allAnnualRecords(){return (state.annualRecords||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));}
 function renderAnnualPage(q,f,active){
  if(!anDraft.date)anDraft.date=today();
@@ -3464,34 +3520,49 @@ function renderAnnualPage(q,f,active){
  <textarea id="anQuarters" rows="5" placeholder="季度解读：一季度… 二季度… 三季度… 四季度…">${esc(anDraft.quarters)}</textarea>
  <textarea id="anOriginal" rows="4" placeholder="原文区：客户原话/原始记录逐字…">${esc(anDraft.original)}</textarea>
  <textarea id="anSummary" rows="4" placeholder="总结区：AI总结…">${esc(anDraft.summary)}</textarea>
+ <div><input type="file" id="anImgInput" accept="image/*" multiple hidden><button type="button" class="btn small" id="btnAddAnImg">＋ 添加照片</button> <span class="hint">牌阵图/截图全放这里，可多选，保存后同步云端</span><div id="anImagesArea" style="margin-top:4px"></div></div>
  </div><div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn" id="anAdd">${anEditing?'保存修改':'＋ 添加年运记录'}</button>${anEditing?'<button type="button" class="btn" id="anCancel">取消编辑</button>':''}</div></details>`;
  let list=allAnnualRecords();
  if(q)list=list.filter(r=>[r.year,r.date,r.core,r.months,r.quarters,r.original,r.summary,(clients.find(c=>String(c.id)===String(r.clientId))||{}).name].join(' ').includes(q));
  html+=`<div class="list-head" style="margin-top:14px">年运记录 <span class="hint">共 ${allAnnualRecords().length} 条</span><span class="tt-acts"><button type="button" class="btn small" id="anSync">从云端重新拉取</button></span></div>`;
  if(!list.length)html+='<div class="empty-tip">还没有年运记录<br>用上面的表单添加第一条</div>';
  html+=list.map(r=>{const cl=clients.find(x=>String(x.id)===String(r.clientId));const c=cases.find(x=>String(x.id)===String(r.caseId));
-  return `<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${esc(r.year||'')}年运</span><span>${esc(cl?cl.name:'未关联客户')}</span>${c?`<span class="tt-case" data-an-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:''}<span class="tt-acts"><button type="button" class="btn small" data-an-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-an-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${sec('核心牌',r.core)}${sec('12月份牌',r.months)}${sec('季度解读',r.quarters)}${sec('原文区',r.original)}${sec('总结区',r.summary)}</div>`;}).join('');
+  return `<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${esc(r.year||'')}年运</span><span>${esc(cl?cl.name:'未关联客户')}</span>${c?`<span class="tt-case" data-an-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:''}<span class="tt-acts"><button type="button" class="btn small" data-an-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-an-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${(r.images||[]).length?`<div class="rv-thumbs">${r.images.map((m,i)=>`<img data-animg data-animg-id="${esc(r.id)}" data-animg-i="${i}" class="rv-thumb" loading="lazy" alt="${esc(m.name||'年运照片')}" title="${esc(m.name||'年运照片')}">`).join('')}</div>`:''}${sec('核心牌',r.core)}${sec('12月份牌',r.months)}${sec('季度解读',r.quarters)}${sec('原文区',r.original)}${sec('总结区',r.summary)}</div>`;}).join('');
  return html;
 }
-function anSave(){
- const rec={id:anEditing||('an'+uid()),clientId:$('#anClient').value,caseId:$('#anCase').value,year:$('#anYear').value.trim(),date:$('#anDate').value||today(),core:$('#anCore').value.trim(),months:$('#anMonths').value.trim(),quarters:$('#anQuarters').value.trim(),original:$('#anOriginal').value.trim(),summary:$('#anSummary').value.trim()};
+async function anSave(){
+ if(anSaving)return;
+ const rec={id:anEditing||('an'+uid()),clientId:$('#anClient').value,caseId:$('#anCase').value,year:$('#anYear').value.trim(),date:$('#anDate').value||today(),core:$('#anCore').value.trim(),months:$('#anMonths').value.trim(),quarters:$('#anQuarters').value.trim(),original:$('#anOriginal').value.trim(),summary:$('#anSummary').value.trim(),images:JSON.parse(JSON.stringify(anDraftImages))};
  if(!rec.clientId){toast('先关联客户');return;}
- if(!rec.core&&!rec.months&&!rec.quarters&&!rec.original&&!rec.summary){toast('至少填一项');return;}
- const next=JSON.parse(JSON.stringify(state)); if(!Array.isArray(next.annualRecords))next.annualRecords=[];
- next.annualRecords=next.annualRecords.filter(r=>r.id!==rec.id); next.annualRecords.push(rec);
- try{if(storageLoadError)throw new Error('请先恢复本地存档');commitState(next);}catch(e){toast('保存失败：'+e.message);return;}
- anEditing=null;anDraft={clientId:'',caseId:'',year:'2027',date:today(),core:'',months:'',quarters:'',original:'',summary:''};setupFilter();render();toast('年运记录已保存');
+ if(!rec.core&&!rec.months&&!rec.quarters&&!rec.original&&!rec.summary&&!rec.images.length){toast('至少填一项');return;}
+ if(storageLoadError){toast('保存失败：请先恢复本地存档');return;}
+ anSaving=true;
+ const btn=$('#anAdd');if(btn){btn.disabled=true;btn.textContent='保存中…';}
+ try{
+  for(const m of rec.images){const f=anDraftFiles.get(m.storageKey);if(f)await putFile(m.storageKey,f);}
+  const removed=[...anRemovedKeys];
+  const next=JSON.parse(JSON.stringify(state));if(!Array.isArray(next.annualRecords))next.annualRecords=[];
+  next.annualRecords=next.annualRecords.filter(r=>r.id!==rec.id);next.annualRecords.push(rec);
+  if(removed.length){if(!Array.isArray(next._del))next._del=[];for(const key of removed){const dk='annualRecords.img:'+key;if(!next._del.includes(dk))next._del.push(dk);}}
+  commitState(next);
+  resetAnDraft();setupFilter();render();toast('年运记录已保存');
+  if(removed.length)try{await cleanupFiles(removed);}catch(_e){}
+ }catch(e){toast('保存失败：'+e.message);if(btn&&btn.isConnected){btn.disabled=false;btn.textContent=anEditing?'保存修改':'＋ 添加年运记录';}}
+ finally{anSaving=false;}
 }
 document.addEventListener('input',e=>{if(currentTab!=='annual')return;const m={anYear:'year',anDate:'date',anCore:'core',anMonths:'months',anQuarters:'quarters',anOriginal:'original',anSummary:'summary'};if(m[e.target.id])anDraft[m[e.target.id]]=e.target.value;});
-document.addEventListener('change',e=>{if(currentTab!=='annual')return;if(e.target.id==='anClient')anDraft.clientId=e.target.value;if(e.target.id==='anCase')anDraft.caseId=e.target.value;});
+document.addEventListener('change',e=>{if(currentTab!=='annual')return;if(e.target.id==='anClient')anDraft.clientId=e.target.value;if(e.target.id==='anCase')anDraft.caseId=e.target.value;if(e.target.id==='anImgInput'){addAnDraftImages(Array.from(e.target.files||[]));e.target.value='';}});
 document.addEventListener('click',e=>{
  if(currentTab!=='annual')return;
  if(e.target.id==='anSync'){e.target.disabled=true;syncFromCloud().then(()=>{setupFilter();render();toast('已从云端拉取，年运记录共 '+allAnnualRecords().length+' 条');});return;}
+ if(e.target.id==='btnAddAnImg'){const inp=$('#anImgInput');if(inp)inp.click();return;}
+ const anImgDel=e.target.closest('[data-animg-del]');
+ if(anImgDel){const m=anDraftImages[+anImgDel.dataset.animgDel];if(m){if(!anDraftFiles.has(m.storageKey)&&m.storageKey)anRemovedKeys.add(m.storageKey);anDraftFiles.delete(m.storageKey);anDraftImages.splice(+anImgDel.dataset.animgDel,1);renderAnDraftImages();}return;}
  if(e.target.id==='anAdd'){anSave();return;}
- if(e.target.id==='anCancel'){anEditing=null;anDraft={clientId:'',caseId:'',year:'2027',date:today(),core:'',months:'',quarters:'',original:'',summary:''};render();return;}
+ if(e.target.id==='anCancel'){resetAnDraft();render();return;}
  const ed=e.target.closest('[data-an-edit]'),del=e.target.closest('[data-an-del]'),go=e.target.closest('[data-an-goto]');
- if(ed){const r=allAnnualRecords().find(x=>x.id===ed.dataset.anEdit);if(r){anEditing=r.id;anDraft={clientId:r.clientId||'',caseId:r.caseId||'',year:r.year||'2027',date:r.date||today(),core:r.core||'',months:r.months||'',quarters:r.quarters||'',original:r.original||'',summary:r.summary||''};render();window.scrollTo({top:0,behavior:'smooth'});}}
- else if(del){askConfirm('删除这条年运记录？',()=>{const next=JSON.parse(JSON.stringify(state));next.annualRecords=(next.annualRecords||[]).filter(r=>r.id!==del.dataset.anDel);if(!Array.isArray(next._del))next._del=[];const dk='annualRecords:id:'+del.dataset.anDel;if(!next._del.includes(dk))next._del.push(dk);try{commitState(next);}catch(err){toast('删除失败：'+err.message);return;}setupFilter();render();toast('已删除');});}
+ if(ed){const r=allAnnualRecords().find(x=>x.id===ed.dataset.anEdit);if(r){anEditing=r.id;anDraft={clientId:r.clientId||'',caseId:r.caseId||'',year:r.year||'2027',date:r.date||today(),core:r.core||'',months:r.months||'',quarters:r.quarters||'',original:r.original||'',summary:r.summary||''};anDraftImages=Array.isArray(r.images)?JSON.parse(JSON.stringify(r.images)):[];anDraftFiles.clear();anRemovedKeys.clear();render();window.scrollTo({top:0,behavior:'smooth'});}}
+ else if(del){askConfirm('删除这条年运记录？',()=>{const victim=(state.annualRecords||[]).find(r=>String(r.id)===String(del.dataset.anDel));const keys=((victim&&victim.images)||[]).map(m=>m.storageKey).filter(Boolean);const next=JSON.parse(JSON.stringify(state));next.annualRecords=(next.annualRecords||[]).filter(r=>r.id!==del.dataset.anDel);if(!Array.isArray(next._del))next._del=[];const dk='annualRecords:id:'+del.dataset.anDel;if(!next._del.includes(dk))next._del.push(dk);try{commitState(next);}catch(err){toast('删除失败：'+err.message);return;}if(anEditing===del.dataset.anDel)resetAnDraft();setupFilter();render();toast('已删除');if(keys.length)cleanupFiles(keys).catch(()=>{});});}
  else if(go){currentTab='cases';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.tab==='cases'));setupFilter();render();openCase(go.dataset.anGoto);}
 });
 
@@ -6594,7 +6665,7 @@ function normalizeState(d){
     return {...v,rev:!!v.rev};
   });
   if(s.snippets===undefined && Array.isArray(s.notes)) s.snippets=s.notes;
-  for(const key of ['books','cases','tips','snippets','publicReads','topics','materials','todos','legacyPublicReads','clients','reviews','writings']) records(s,key);
+  for(const key of ['books','cases','tips','snippets','publicReads','topics','materials','todos','legacyPublicReads','clients','reviews','writings','annualRecords']) records(s,key);
   delete s.notes;
   /* 写作区兼容迁移：旧扁平文章 {title,content} → 章节制 chapters */
   s.writings.forEach(w => {
@@ -6641,6 +6712,12 @@ function normalizeState(d){
     for(const k of ['date','content','caseId','clientId','cat']) text(x,k);
     if(x.images!==undefined){ records(x,'images').forEach(fileMeta); unique(x.images,'idx'); }
   });
+  s.annualRecords.forEach(x=>{
+    x.id=String(x.id || uid());
+    for(const k of ['clientId','caseId','year','date','core','months','quarters','original','summary']){ if(typeof x[k]==='number') x[k]=String(x[k]); text(x,k); }
+    if(x.images!==undefined){ records(x,'images').forEach(fileMeta); unique(x.images,'idx'); }
+  });
+  unique(s.annualRecords,'id');
   if(s.reviewCats!==undefined){
     array(s,'reviewCats');
     s.reviewCats.forEach(x=>{ if(typeof x!=='string'||!x.trim()) throw new Error('reviewCats 含无效分类'); });
