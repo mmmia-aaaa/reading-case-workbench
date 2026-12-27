@@ -1981,6 +1981,11 @@ function mergeState(a, b){
           if(!seen.has(dk)){ seen.add(dk); imgs.push(m); }
         }
         merged.images = imgs;
+        if(loc.feedback && cloud.feedback && loc.feedback !== cloud.feedback){
+          const lines=[]; const seenL=new Set();
+          for(const line of (loc.feedback+'\n'+cloud.feedback).split('\n')){ const t=line.trim(); if(t && !seenL.has(t)){ seenL.add(t); lines.push(line); } }
+          merged.feedback = lines.join('\n');
+        }
         map[kk] = merged;
       }
     }
@@ -3426,7 +3431,7 @@ function renderCaseReviewPage(q,f,active){
  if(!list.length)html+='<div class="empty-tip">'+(crTeacherFilter?esc(crTeacherFilter)+'区还没有点评':'还没有案例点评')+'<br>用上面的表单添加第一条</div>';
  html+=list.map(r=>{const c=state.cases.find(x=>String(x.id)===String(r.caseId));const crT=r.teacher||'Wuff';const crHead=crT!==crLastTeacher?(crLastTeacher=crT,'<div class="list-head" style="margin-top:14px">'+esc(crT)+'区 <span class="hint">'+list.filter(x=>(x.teacher||'Wuff')===crT).length+' 条</span></div>'):'';
   const sec=(t,v)=>v?`<div class="tt-sec"><div class="tt-sec-t">${t}</div><div class="tt-body">${esc(v)}</div></div>`:'';
-  return crHead+`<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${r.teacher==='昼夜'?'昼夜思路':'Wuff思路'}</span>${c?`<span class="tt-case" data-cr-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:'<span>未关联案例</span>'}<span class="tt-acts"><button type="button" class="btn small" data-cr-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-cr-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${sec('原文区',r.original)}${sec('联想对应 Wuff 知识点',r.association)}${sec('老师讲过没注意到',r.missed)}${sec('昼夜栏（昼夜思路）',r.daynight)}${sec('总结区',r.summary)}</div>`;}).join('');if(!crTeacherFilter&&!list.some(r=>(r.teacher||'Wuff')==='昼夜'))html+='<div class="list-head" style="margin-top:14px">昼夜区 <span class="hint">0 条</span></div><div class="empty-tip">昼夜区还没有点评，用上面的表单选「昼夜」老师添加。</div>';
+  return crHead+`<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${r.teacher==='昼夜'?'昼夜思路':'Wuff思路'}</span>${c?`<span class="tt-case" data-cr-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:'<span>未关联案例</span>'}<span class="tt-acts"><button type="button" class="btn small" data-cr-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-cr-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${sec('原文区',r.original)}${sec('联想对应 Wuff 知识点',r.association)}${sec('老师讲过没注意到',r.missed)}${sec('昼夜栏（昼夜思路）',r.daynight)}${sec('总结区',r.summary)}${sec('反馈区',r.feedback)}</div>`;}).join('');if(!crTeacherFilter&&!list.some(r=>(r.teacher||'Wuff')==='昼夜'))html+='<div class="list-head" style="margin-top:14px">昼夜区 <span class="hint">0 条</span></div><div class="empty-tip">昼夜区还没有点评，用上面的表单选「昼夜」老师添加。</div>';
  return html;
 }
 function crSave(){
@@ -3458,13 +3463,13 @@ const ANNUAL_CLIENTS=[
  {name:'陈哈哈',birthday:'1987-10-29',life:'人生10 命运之轮 · 附加12 吊人',year2027:'2027年度5 教皇 · 附加17 星星'},
  {name:'归风晚',birthday:'2000-03-21',life:'人生8 力量 · 附加14 节制',year2027:'2027年度17 星星 · 附加5 教皇'}
 ];
-let anDraft={clientId:'',caseId:'',year:'2027',date:'',core:'',months:'',quarters:'',original:'',summary:''};
+let anDraft={clientId:'',caseId:'',year:'2027',date:'',core:'',months:'',quarters:'',original:'',summary:'',feedback:''};
 let anEditing=null;
 let anDraftImages=[];
 const anDraftFiles=new Map();
 const anRemovedKeys=new Set();
 let anSaving=false;
-function resetAnDraft(){anEditing=null;anDraft={clientId:'',caseId:'',year:'2027',date:today(),core:'',months:'',quarters:'',original:'',summary:''};anDraftImages=[];anDraftFiles.clear();anRemovedKeys.clear();}
+function resetAnDraft(){anEditing=null;anDraft={clientId:'',caseId:'',year:'2027',date:today(),core:'',months:'',quarters:'',original:'',summary:'',feedback:''};anDraftImages=[];anDraftFiles.clear();anRemovedKeys.clear();}
 function renderAnDraftImages(){
  const area=document.getElementById('anImagesArea');
  if(!area)return;
@@ -3520,21 +3525,22 @@ function renderAnnualPage(q,f,active){
  <textarea id="anQuarters" rows="5" placeholder="季度解读：一季度… 二季度… 三季度… 四季度…">${esc(anDraft.quarters)}</textarea>
  <textarea id="anOriginal" rows="4" placeholder="原文区：客户原话/原始记录逐字…">${esc(anDraft.original)}</textarea>
  <textarea id="anSummary" rows="4" placeholder="总结区：AI总结…">${esc(anDraft.summary)}</textarea>
+ <textarea id="anFeedback" rows="5" placeholder="反馈区：客户反馈原话、回访反馈（带日期一行一条）…">${esc(anDraft.feedback)}</textarea>
  <div><input type="file" id="anImgInput" accept="image/*" multiple hidden><button type="button" class="btn small" id="btnAddAnImg">＋ 添加照片</button> <span class="hint">牌阵图/截图全放这里，可多选，保存后同步云端</span><div id="anImagesArea" style="margin-top:4px"></div></div>
  </div><div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn" id="anAdd">${anEditing?'保存修改':'＋ 添加年运记录'}</button>${anEditing?'<button type="button" class="btn" id="anCancel">取消编辑</button>':''}</div></details>`;
  let list=allAnnualRecords();
- if(q)list=list.filter(r=>[r.year,r.date,r.core,r.months,r.quarters,r.original,r.summary,(clients.find(c=>String(c.id)===String(r.clientId))||{}).name].join(' ').includes(q));
+ if(q)list=list.filter(r=>[r.year,r.date,r.core,r.months,r.quarters,r.original,r.summary,r.feedback,(clients.find(c=>String(c.id)===String(r.clientId))||{}).name].join(' ').includes(q));
  html+=`<div class="list-head" style="margin-top:14px">年运记录 <span class="hint">共 ${allAnnualRecords().length} 条</span><span class="tt-acts"><button type="button" class="btn small" id="anSync">从云端重新拉取</button></span></div>`;
  if(!list.length)html+='<div class="empty-tip">还没有年运记录<br>用上面的表单添加第一条</div>';
  html+=list.map(r=>{const cl=clients.find(x=>String(x.id)===String(r.clientId));const c=cases.find(x=>String(x.id)===String(r.caseId));
-  return `<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${esc(r.year||'')}年运</span><span>${esc(cl?cl.name:'未关联客户')}</span>${c?`<span class="tt-case" data-an-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:''}<span class="tt-acts"><button type="button" class="btn small" data-an-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-an-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${(r.images||[]).length?`<div class="rv-thumbs">${r.images.map((m,i)=>`<img data-animg data-animg-id="${esc(r.id)}" data-animg-i="${i}" class="rv-thumb" loading="lazy" alt="${esc(m.name||'年运照片')}" title="${esc(m.name||'年运照片')}">`).join('')}</div>`:''}${sec('核心牌',r.core)}${sec('12月份牌',r.months)}${sec('季度解读',r.quarters)}${sec('原文区',r.original)}${sec('总结区',r.summary)}</div>`;}).join('');
+  return `<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${esc(r.year||'')}年运</span><span>${esc(cl?cl.name:'未关联客户')}</span>${c?`<span class="tt-case" data-an-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:''}<span class="tt-acts"><button type="button" class="btn small" data-an-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-an-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${(r.images||[]).length?`<div class="rv-thumbs">${r.images.map((m,i)=>`<img data-animg data-animg-id="${esc(r.id)}" data-animg-i="${i}" class="rv-thumb" loading="lazy" alt="${esc(m.name||'年运照片')}" title="${esc(m.name||'年运照片')}">`).join('')}</div>`:''}${sec('核心牌',r.core)}${sec('12月份牌',r.months)}${sec('季度解读',r.quarters)}${sec('原文区',r.original)}${sec('总结区',r.summary)}${sec('反馈区',r.feedback)}</div>`;}).join('');
  return html;
 }
 async function anSave(){
  if(anSaving)return;
- const rec={id:anEditing||('an'+uid()),clientId:$('#anClient').value,caseId:$('#anCase').value,year:$('#anYear').value.trim(),date:$('#anDate').value||today(),core:$('#anCore').value.trim(),months:$('#anMonths').value.trim(),quarters:$('#anQuarters').value.trim(),original:$('#anOriginal').value.trim(),summary:$('#anSummary').value.trim(),images:JSON.parse(JSON.stringify(anDraftImages))};
+ const rec={id:anEditing||('an'+uid()),clientId:$('#anClient').value,caseId:$('#anCase').value,year:$('#anYear').value.trim(),date:$('#anDate').value||today(),core:$('#anCore').value.trim(),months:$('#anMonths').value.trim(),quarters:$('#anQuarters').value.trim(),original:$('#anOriginal').value.trim(),summary:$('#anSummary').value.trim(),feedback:$('#anFeedback').value.trim(),images:JSON.parse(JSON.stringify(anDraftImages))};
  if(!rec.clientId){toast('先关联客户');return;}
- if(!rec.core&&!rec.months&&!rec.quarters&&!rec.original&&!rec.summary&&!rec.images.length){toast('至少填一项');return;}
+ if(!rec.core&&!rec.months&&!rec.quarters&&!rec.original&&!rec.summary&&!rec.feedback&&!rec.images.length){toast('至少填一项');return;}
  if(storageLoadError){toast('保存失败：请先恢复本地存档');return;}
  anSaving=true;
  const btn=$('#anAdd');if(btn){btn.disabled=true;btn.textContent='保存中…';}
@@ -3550,7 +3556,7 @@ async function anSave(){
  }catch(e){toast('保存失败：'+e.message);if(btn&&btn.isConnected){btn.disabled=false;btn.textContent=anEditing?'保存修改':'＋ 添加年运记录';}}
  finally{anSaving=false;}
 }
-document.addEventListener('input',e=>{if(currentTab!=='annual')return;const m={anYear:'year',anDate:'date',anCore:'core',anMonths:'months',anQuarters:'quarters',anOriginal:'original',anSummary:'summary'};if(m[e.target.id])anDraft[m[e.target.id]]=e.target.value;});
+document.addEventListener('input',e=>{if(currentTab!=='annual')return;const m={anYear:'year',anDate:'date',anCore:'core',anMonths:'months',anQuarters:'quarters',anOriginal:'original',anSummary:'summary',anFeedback:'feedback'};if(m[e.target.id])anDraft[m[e.target.id]]=e.target.value;});
 document.addEventListener('change',e=>{if(currentTab!=='annual')return;if(e.target.id==='anClient')anDraft.clientId=e.target.value;if(e.target.id==='anCase')anDraft.caseId=e.target.value;if(e.target.id==='anImgInput'){addAnDraftImages(Array.from(e.target.files||[]));e.target.value='';}});
 document.addEventListener('click',e=>{
  if(currentTab!=='annual')return;
@@ -3561,7 +3567,7 @@ document.addEventListener('click',e=>{
  if(e.target.id==='anAdd'){anSave();return;}
  if(e.target.id==='anCancel'){resetAnDraft();render();return;}
  const ed=e.target.closest('[data-an-edit]'),del=e.target.closest('[data-an-del]'),go=e.target.closest('[data-an-goto]');
- if(ed){const r=allAnnualRecords().find(x=>x.id===ed.dataset.anEdit);if(r){anEditing=r.id;anDraft={clientId:r.clientId||'',caseId:r.caseId||'',year:r.year||'2027',date:r.date||today(),core:r.core||'',months:r.months||'',quarters:r.quarters||'',original:r.original||'',summary:r.summary||''};anDraftImages=Array.isArray(r.images)?JSON.parse(JSON.stringify(r.images)):[];anDraftFiles.clear();anRemovedKeys.clear();render();window.scrollTo({top:0,behavior:'smooth'});}}
+ if(ed){const r=allAnnualRecords().find(x=>x.id===ed.dataset.anEdit);if(r){anEditing=r.id;anDraft={clientId:r.clientId||'',caseId:r.caseId||'',year:r.year||'2027',date:r.date||today(),core:r.core||'',months:r.months||'',quarters:r.quarters||'',original:r.original||'',summary:r.summary||'',feedback:r.feedback||''};anDraftImages=Array.isArray(r.images)?JSON.parse(JSON.stringify(r.images)):[];anDraftFiles.clear();anRemovedKeys.clear();render();window.scrollTo({top:0,behavior:'smooth'});}}
  else if(del){askConfirm('删除这条年运记录？',()=>{const victim=(state.annualRecords||[]).find(r=>String(r.id)===String(del.dataset.anDel));const keys=((victim&&victim.images)||[]).map(m=>m.storageKey).filter(Boolean);const next=JSON.parse(JSON.stringify(state));next.annualRecords=(next.annualRecords||[]).filter(r=>r.id!==del.dataset.anDel);if(!Array.isArray(next._del))next._del=[];const dk='annualRecords:id:'+del.dataset.anDel;if(!next._del.includes(dk))next._del.push(dk);try{commitState(next);}catch(err){toast('删除失败：'+err.message);return;}if(anEditing===del.dataset.anDel)resetAnDraft();setupFilter();render();toast('已删除');if(keys.length)cleanupFiles(keys).catch(()=>{});});}
  else if(go){currentTab='cases';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.tab==='cases'));setupFilter();render();openCase(go.dataset.anGoto);}
 });
