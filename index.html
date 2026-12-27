@@ -1117,6 +1117,9 @@ body.te-open .mobile-burger{display:none !important}
       <button class="nav-item" data-tab="casereview">
         <span class="nav-icon">🔍</span>案例点评区
       </button>
+      <button class="nav-item" data-tab="annual">
+        <span class="nav-icon">🌙</span>年运专区
+      </button>
       <button class="nav-item" data-tab="writing">
         <span class="nav-icon">🖋</span>写作
       </button>
@@ -1885,7 +1888,7 @@ function pushToTrash(kind, data){
 }
 function trashKeyOf(t){ return (t && t.kind && t.key) ? (t.kind + ':' + t.key) : null; }
 function mergeState(a, b){
-  const listKeys = ['books','cases','tips','snippets','topics','clients','reviews','materials','todos','publicReads','legacyPublicReads','caseReviews','writings','tipCats','caseDomains','caseTopics'];
+  const listKeys = ['books','cases','tips','snippets','topics','clients','reviews','materials','todos','publicReads','legacyPublicReads','caseReviews','annualRecords','writings','tipCats','caseDomains','caseTopics'];
   const out = {};
   const keyOf = x => {
     if(x == null) return '_null_';
@@ -2648,7 +2651,7 @@ function render(){
   }
   $('#writingPanel').hidden = true;
   $('#grid').hidden = false;
-  $('#grid').classList.toggle('stacked', ['public','notes','talks','casereview'].includes(currentTab));
+  $('#grid').classList.toggle('stacked', ['public','notes','talks','casereview','annual'].includes(currentTab));
   const q = $('#search').value.trim();
   const f = $('#filter').value;
   const ft = $('#filterType').value;
@@ -2656,7 +2659,7 @@ function render(){
   const fc = $('#filterClient').value;
   const ftopic = $('#filterTopic').value;
   const isCases = currentTab === 'cases';
-  const filterOn = f !== '全部书目' && f !== '全部领域' && f !== '全部分类' && f !== '全部状态' && f !== '全部讨论' && f !== '全部点评';
+  const filterOn = f !== '全部书目' && f !== '全部领域' && f !== '全部分类' && f !== '全部状态' && f !== '全部讨论' && f !== '全部点评' && f !== '全部年运';
   const anyFilter = filterOn || (isCases && (ft !== '全部类型' || fv !== '全部判定' || fc !== '全部客户' || ftopic !== '全部选题'));
   const active = q !== '' || anyFilter;
   $('#statLine').textContent =
@@ -2702,6 +2705,8 @@ function render(){
     html = renderTalksPage(q, f, active);
   }else if(currentTab === 'casereview'){
     html = renderCaseReviewPage(q, f, active);
+  }else if(currentTab === 'annual'){
+    html = renderAnnualPage(q, f, active);
   }else{
     html = renderTips(q, f, active);
   }
@@ -3425,6 +3430,69 @@ document.addEventListener('click',e=>{
  const crTf=e.target.closest('[data-cr-teacher-filter]');if(crTf){crTeacherFilter=crTf.dataset.crTeacherFilter||'';render();return;}if(ed){const r=allCaseReviews().find(x=>x.id===ed.dataset.crEdit);if(r){crEditing=r.id;crDraft={caseId:r.caseId||'',date:r.date||today(),teacher:r.teacher||'Wuff',original:r.original||'',association:r.association||'',missed:r.missed||'',daynight:r.daynight||'',summary:r.summary||''};render();window.scrollTo({top:0,behavior:'smooth'});}}
  else if(del){askConfirm('删除这条点评？',()=>{const next=JSON.parse(JSON.stringify(state));next.caseReviews=(next.caseReviews||[]).filter(r=>r.id!==del.dataset.crDel);if(!Array.isArray(next._del))next._del=[];const dk='caseReviews:id:'+del.dataset.crDel;if(!next._del.includes(dk))next._del.push(dk);try{commitState(next);}catch(err){toast('删除失败：'+err.message);return;}setupFilter();render();toast('已删除');});}
  else if(go){currentTab='cases';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.tab==='cases'));setupFilter();render();openCase(go.dataset.crGoto);}
+});
+
+/* ---------- 年运专区（抽法/灵数/三位客户 + 年运记录；内容源自每日知识《年运区｜年运抽法与客户灵数》，不改口径） ---------- */
+const ANNUAL_CLIENTS=[
+ {name:'青山',birthday:'1990-02-04',life:'人生7 战车 · 附加15 恶魔',year2027:'2027年度17 星星 · 附加5 教皇'},
+ {name:'陈哈哈',birthday:'1987-10-29',life:'人生10 命运之轮 · 附加12 吊人',year2027:'2027年度5 教皇 · 附加17 星星'},
+ {name:'归风晚',birthday:'2000-03-21',life:'人生8 力量 · 附加14 节制',year2027:'2027年度17 星星 · 附加5 教皇'}
+];
+let anDraft={clientId:'',caseId:'',year:'2027',date:'',core:'',months:'',quarters:'',original:'',summary:''};
+let anEditing=null;
+function allAnnualRecords(){return (state.annualRecords||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));}
+function renderAnnualPage(q,f,active){
+ if(!anDraft.date)anDraft.date=today();
+ const clients=(state.clients||[]).slice();
+ const cases=(state.cases||[]).slice().sort((a,b)=>(b.no||0)-(a.no||0));
+ const sec=(t,v)=>v?`<div class="tt-sec"><div class="tt-sec-t">${t}</div><div class="tt-body">${esc(v)}</div></div>`:'';
+ let html=`<div class="tt-item"><div class="tt-head"><span class="tt-tag">年运抽法</span><span class="hint">抽牌窗口每年12月25日—1月7日</span></div>
+ ${sec('抽前必问','先问上学还是工作、有无副业、单身情况、已知变化，再问出生月日算灵数。')}
+ ${sec('抽法','核心牌在正中间，外围12张对应1–12月，月份牌围绕核心看，核心定全年基调；坏月考虑核心/课题能量。解读40分钟到1小时，季度一组不要逐张解，核心拆两三个关键词。只关心单项就针对性洗牌单独抽。')}
+ ${sec('灵数口径','人生灵数：出生年月日所有数字相加，结果继续相加（超22再加），以第二遍数值为准；附加课题=22−该数。年度灵数：出生月日加目标年份所有数字相加，超22按人生方式再加；附加课题=22−年度灵数。')}
+ </div>`;
+ html+=`<div class="list-head" style="margin-top:14px">年运客户 <span class="hint">青山 · 陈哈哈 · 归风晚</span></div>`;
+ html+=ANNUAL_CLIENTS.map(a=>{const cl=clients.find(x=>x.name===a.name);return `<div class="tt-item"><div class="tt-head"><span class="tt-tag">${esc(a.name)}</span><span class="muted">生日 ${esc(cl&&cl.birthday?cl.birthday:a.birthday)}</span>${cl?'':'<span class="hint">客户档案未匹配到同名</span>'}</div>${sec('灵数',a.life+'\n'+a.year2027)}</div>`;}).join('');
+ html+=`<details class="tt-item cr-collapse" style="margin-top:14px"${anEditing?' open':''}><summary class="list-head" style="cursor:pointer">${anEditing?'编辑年运记录':'＋ 新增年运记录'}<span class="hint">点展开/收起</span></summary>
+ <div class="tp-form">
+ <select id="anClient"><option value="">（关联客户）</option>${clients.map(c=>`<option value="${esc(c.id)}" ${String(anDraft.clientId)===String(c.id)?'selected':''}>${esc(c.name||'')}</option>`).join('')}</select>
+ <select id="anCase"><option value="">（关联案例，可不选）</option>${cases.map(c=>`<option value="${esc(c.id)}" ${String(anDraft.caseId)===String(c.id)?'selected':''}>案例${pad2(c.no||0)} ${esc(c.title||'')}</option>`).join('')}</select>
+ <input id="anYear" type="text" placeholder="年份，如2027" value="${esc(anDraft.year)}">
+ <input id="anDate" type="date" value="${esc(anDraft.date)}">
+ <input id="anCore" type="text" placeholder="核心牌" value="${esc(anDraft.core)}">
+ <textarea id="anMonths" rows="6" placeholder="12月份牌：1月… 2月… 一行一月">${esc(anDraft.months)}</textarea>
+ <textarea id="anQuarters" rows="5" placeholder="季度解读：一季度… 二季度… 三季度… 四季度…">${esc(anDraft.quarters)}</textarea>
+ <textarea id="anOriginal" rows="4" placeholder="原文区：客户原话/原始记录逐字…">${esc(anDraft.original)}</textarea>
+ <textarea id="anSummary" rows="4" placeholder="总结区：AI总结…">${esc(anDraft.summary)}</textarea>
+ </div><div style="display:flex;gap:8px;margin-top:10px"><button type="button" class="btn" id="anAdd">${anEditing?'保存修改':'＋ 添加年运记录'}</button>${anEditing?'<button type="button" class="btn" id="anCancel">取消编辑</button>':''}</div></details>`;
+ let list=allAnnualRecords();
+ if(q)list=list.filter(r=>[r.year,r.date,r.core,r.months,r.quarters,r.original,r.summary,(clients.find(c=>String(c.id)===String(r.clientId))||{}).name].join(' ').includes(q));
+ html+=`<div class="list-head" style="margin-top:14px">年运记录 <span class="hint">共 ${allAnnualRecords().length} 条</span><span class="tt-acts"><button type="button" class="btn small" id="anSync">从云端重新拉取</button></span></div>`;
+ if(!list.length)html+='<div class="empty-tip">还没有年运记录<br>用上面的表单添加第一条</div>';
+ html+=list.map(r=>{const cl=clients.find(x=>String(x.id)===String(r.clientId));const c=cases.find(x=>String(x.id)===String(r.caseId));
+  return `<div class="tt-item"><div class="tt-head"><span class="muted">${esc(r.date||'')}</span><span class="tt-tag">${esc(r.year||'')}年运</span><span>${esc(cl?cl.name:'未关联客户')}</span>${c?`<span class="tt-case" data-an-goto="${esc(c.id)}">案例${pad2(c.no||0)} ${esc(c.title||'')}</span>`:''}<span class="tt-acts"><button type="button" class="btn small" data-an-edit="${esc(r.id)}">编辑</button><button type="button" class="btn small" data-an-del="${esc(r.id)}">删除</button></span></div>${talkSpreadImg(c)}${sec('核心牌',r.core)}${sec('12月份牌',r.months)}${sec('季度解读',r.quarters)}${sec('原文区',r.original)}${sec('总结区',r.summary)}</div>`;}).join('');
+ return html;
+}
+function anSave(){
+ const rec={id:anEditing||('an'+uid()),clientId:$('#anClient').value,caseId:$('#anCase').value,year:$('#anYear').value.trim(),date:$('#anDate').value||today(),core:$('#anCore').value.trim(),months:$('#anMonths').value.trim(),quarters:$('#anQuarters').value.trim(),original:$('#anOriginal').value.trim(),summary:$('#anSummary').value.trim()};
+ if(!rec.clientId){toast('先关联客户');return;}
+ if(!rec.core&&!rec.months&&!rec.quarters&&!rec.original&&!rec.summary){toast('至少填一项');return;}
+ const next=JSON.parse(JSON.stringify(state)); if(!Array.isArray(next.annualRecords))next.annualRecords=[];
+ next.annualRecords=next.annualRecords.filter(r=>r.id!==rec.id); next.annualRecords.push(rec);
+ try{if(storageLoadError)throw new Error('请先恢复本地存档');commitState(next);}catch(e){toast('保存失败：'+e.message);return;}
+ anEditing=null;anDraft={clientId:'',caseId:'',year:'2027',date:today(),core:'',months:'',quarters:'',original:'',summary:''};setupFilter();render();toast('年运记录已保存');
+}
+document.addEventListener('input',e=>{if(currentTab!=='annual')return;const m={anYear:'year',anDate:'date',anCore:'core',anMonths:'months',anQuarters:'quarters',anOriginal:'original',anSummary:'summary'};if(m[e.target.id])anDraft[m[e.target.id]]=e.target.value;});
+document.addEventListener('change',e=>{if(currentTab!=='annual')return;if(e.target.id==='anClient')anDraft.clientId=e.target.value;if(e.target.id==='anCase')anDraft.caseId=e.target.value;});
+document.addEventListener('click',e=>{
+ if(currentTab!=='annual')return;
+ if(e.target.id==='anSync'){e.target.disabled=true;syncFromCloud().then(()=>{setupFilter();render();toast('已从云端拉取，年运记录共 '+allAnnualRecords().length+' 条');});return;}
+ if(e.target.id==='anAdd'){anSave();return;}
+ if(e.target.id==='anCancel'){anEditing=null;anDraft={clientId:'',caseId:'',year:'2027',date:today(),core:'',months:'',quarters:'',original:'',summary:''};render();return;}
+ const ed=e.target.closest('[data-an-edit]'),del=e.target.closest('[data-an-del]'),go=e.target.closest('[data-an-goto]');
+ if(ed){const r=allAnnualRecords().find(x=>x.id===ed.dataset.anEdit);if(r){anEditing=r.id;anDraft={clientId:r.clientId||'',caseId:r.caseId||'',year:r.year||'2027',date:r.date||today(),core:r.core||'',months:r.months||'',quarters:r.quarters||'',original:r.original||'',summary:r.summary||''};render();window.scrollTo({top:0,behavior:'smooth'});}}
+ else if(del){askConfirm('删除这条年运记录？',()=>{const next=JSON.parse(JSON.stringify(state));next.annualRecords=(next.annualRecords||[]).filter(r=>r.id!==del.dataset.anDel);if(!Array.isArray(next._del))next._del=[];const dk='annualRecords:id:'+del.dataset.anDel;if(!next._del.includes(dk))next._del.push(dk);try{commitState(next);}catch(err){toast('删除失败：'+err.message);return;}setupFilter();render();toast('已删除');});}
+ else if(go){currentTab='cases';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.tab==='cases'));setupFilter();render();openCase(go.dataset.anGoto);}
 });
 
 /* ---------- 复盘区 ---------- */
@@ -5586,7 +5654,7 @@ document.querySelectorAll('.nav-item').forEach(t => t.addEventListener('click', 
   currentTab = t.dataset.tab;
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x === t));
   setupFilter(); render();
-  if((currentTab==='talks'||currentTab==='casereview') && SB.enabled && SB.logged && !allTalks().length){ syncFromCloud().then(()=>{ if(currentTab==='talks'||currentTab==='casereview'){ setupFilter(); render(); } }); }
+  if(((currentTab==='talks'||currentTab==='casereview') && !allTalks().length || currentTab==='annual' && !allAnnualRecords().length) && SB.enabled && SB.logged){ syncFromCloud().then(()=>{ if(currentTab==='talks'||currentTab==='casereview'||currentTab==='annual'){ setupFilter(); render(); } }); }
   // 移动端：切 tab 后自动收起侧栏
   if(window.innerWidth <= 900){
     $('#sidebar').classList.remove('open');
@@ -6738,6 +6806,8 @@ function setupFilter(){
     f.innerHTML = '<option>全部客户</option>';
   }else if(currentTab === 'casereview'){
     f.innerHTML = '<option>全部点评</option>';
+  }else if(currentTab === 'annual'){
+    f.innerHTML = '<option>全部年运</option>';
   }else if(currentTab === 'talks'){
     const teachers=[...new Set((state.clients||[]).flatMap(cl=>(cl.teacherTalks||[]).map(t=>t.teacher).filter(Boolean)))];
     f.innerHTML = '<option>全部讨论</option>'
